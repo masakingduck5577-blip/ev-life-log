@@ -1,10 +1,13 @@
+import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { Choice } from '@/components/button';
+import { Button, Choice } from '@/components/button';
 import { CityPicker } from '@/components/city-picker';
+import { LinkRow } from '@/components/link-row';
 import { PermissionRows } from '@/components/permission-rows';
 import { Screen, Section } from '@/components/screen';
 import { SettingsForm } from '@/components/settings-form';
+import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { usePermissions } from '@/lib/use-permissions';
 import type { CarType } from '@/recording/engine';
@@ -18,7 +21,7 @@ const CAR_TYPES: { value: CarType; title: string }[] = [
 
 /** 設定：位置とお知らせの許可、車と住まい（初期設定と同じ内容） */
 export default function SettingsScreen() {
-  const { settings, carType } = useRecording();
+  const { settings, carType, answers } = useRecording();
   const actions = useRecordingActions();
   const { location, notification } = usePermissions();
   const car = carType ?? 'gas';
@@ -35,8 +38,26 @@ export default function SettingsScreen() {
           ))}
         </View>
       </Section>
+      {answers.homeConfirmed != null ? (
+        <Section title="家の場所" icon={{ sf: 'house', md: 'home' }}>
+          <ThemedText color="sub">
+            {answers.homeConfirmed ? '家の場所は決まっています。' : '家の場所は「分からない」にしています。'}
+          </ThemedText>
+          <Button
+            label="家の場所を選び直す"
+            variant="secondary"
+            onPress={() => {
+              void actions.answerHome(null);
+              router.navigate('/');
+            }}
+          />
+        </Section>
+      ) : null}
       <CityPicker value={settings.city} onChange={(city) => void actions.updateSettings({ city })} />
       <SettingsForm carType={car} value={settings} onChange={(p) => void actions.updateSettings(p)} />
+      <Section title="このアプリについて" icon={{ sf: 'info.circle', md: 'info' }}>
+        <LinkRow title="データについて" description="出典と確認日" onPress={() => router.push('/data-sources')} />
+      </Section>
     </Screen>
   );
 }

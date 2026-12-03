@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { chargerKindLabel, chargerMarker } from '@/components/labels';
+import { MapLegend } from '@/components/map-legend';
 import { RouteMap } from '@/components/route-map';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -55,8 +56,9 @@ export default function MapScreen() {
           ...(a?.home ? [{ id: 'home', kind: 'home' as const, lat: a.home.lat, lng: a.home.lng, title: '家' }] : []),
         ]}
       />
+      <MapLegend />
       <ThemedText type="note" color="sub">
-        急＝急速・普＝普通・H＝Honda Charge・青い線＝通った道
+        青い線は、あなたが車で通った道です。
       </ThemedText>
       <Section title={`通った道の近く（500m以内）：${a ? a.spots.filter((s) => match(s.charger, filter)).length : 0}か所`}>
         {list

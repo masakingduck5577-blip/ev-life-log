@@ -10,6 +10,7 @@ import {
 } from '@/lib/clock';
 import type { Answers, ChargeAnswer } from '@/analysis/analyze';
 import type { HomeEnv } from '@/analysis/ev';
+import type { LatLng } from '@/analysis/geo';
 import { DEFAULT_EV, PARAMS } from '@/data/simulator';
 import { jstMidnight } from '@/lib/format';
 import { createReplaySource, type ReplaySource } from '@/location/replay';
@@ -457,8 +458,9 @@ class RecordingEngine {
     await this.saveAnswers({ ...this.snapshot.answers, charges });
   }
 
-  async answerHome(confirmed: boolean | null) {
-    await this.saveAnswers({ ...this.snapshot.answers, homeConfirmed: confirmed });
+  /** 家の場所の答え。at：候補から選んだ場所（1番目の候補のときは省く） */
+  async answerHome(confirmed: boolean | null, at?: LatLng | null) {
+    await this.saveAnswers({ ...this.snapshot.answers, homeConfirmed: confirmed, homeAt: confirmed ? (at ?? null) : null });
   }
 
   async setSpeed(speed: PlaybackSpeed) {

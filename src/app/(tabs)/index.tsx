@@ -3,18 +3,19 @@ import { useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { HomeQuestion } from '@/components/home-question';
 import { Icon } from '@/components/icon';
 import { InfoBox } from '@/components/info-box';
 import { isDriving, TRIP_LABEL } from '@/components/labels';
 import { StatRow, StatTile } from '@/components/link-row';
 import {
   BatterySection,
+  Co2Section,
   DifferenceSection,
   EvVerdictSection,
   MoreResultsSection,
   OwnCostSection,
 } from '@/components/result-summary';
-import { RouteMap } from '@/components/route-map';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
@@ -73,33 +74,17 @@ export default function RecordScreen() {
           )}
 
           {/* 本人に確かめること（結果に関わる） */}
-          {a?.home && answers.homeConfirmed == null ? (
-            <Section title="家はここですか？" icon={{ sf: 'house', md: 'home' }} description="夜に長くいた場所を、家と考えました。家に止めていた時間で、家での充電を計算します。">
-              <RouteMap
-                height={180}
-                label="家と考えた場所の地図"
-                fitKey="home"
-                markers={[{ id: 'home', kind: 'home', lat: a.home.lat, lng: a.home.lng, title: '家と考えた場所' }]}
-              />
-              <View style={styles.row2}>
-                <View style={{ flex: 1 }}>
-                  <Button label="はい" onPress={() => void actions.answerHome(true)} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Button label="ちがう" variant="secondary" onPress={() => void actions.answerHome(false)} />
-                </View>
-              </View>
-            </Section>
-          ) : null}
+          {a && answers.homeConfirmed == null ? <HomeQuestion candidates={a.homeCandidates} /> : null}
           {answers.homeConfirmed === false ? (
             <InfoBox tone="warn" title="家の場所が分からないので、家での充電を計算していません">
-              <Button label="家の推定に戻す" variant="secondary" onPress={() => void actions.answerHome(null)} />
+              <Button label="家の場所を選び直す" variant="secondary" onPress={() => void actions.answerHome(null)} />
             </InfoBox>
           ) : null}
 
           {result && hasCarTrips ? (
             <>
               {!ownEv ? <DifferenceSection result={result} /> : null}
+              <Co2Section result={result} />
               <MoreResultsSection result={result} ownEv={ownEv} />
             </>
           ) : null}
@@ -191,10 +176,6 @@ function useHiddenTap(onOpen: () => void) {
 }
 
 const styles = StyleSheet.create({
-  row2: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
   tripRow: {
     flexDirection: 'row',
     alignItems: 'center',

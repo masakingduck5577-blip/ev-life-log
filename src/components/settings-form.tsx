@@ -51,10 +51,10 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
         </Group>
       ) : null}
 
-      {!ownEv ? (
-        <Group title="今の車の燃費">
+      {!ownEv || !compact ? (
+        <Group title={ownEv ? '比べるガソリン車の燃費' : '今の車の燃費'}>
           <Choice
-            title="分からない"
+            title={ownEv ? '目安を使う（同じくらいの大きさの車）' : '分からない'}
             selected={value.gasKmPerL == null}
             onPress={() => onChange({ gasKmPerL: null })}
           />

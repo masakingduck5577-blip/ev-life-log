@@ -15,7 +15,7 @@ type Props = {
 };
 
 /**
- * 車ではないと判断した移動（電車・自転車など）。判断した理由を出し、本人が「車だった」に直せる。
+ * 車ではないと判断した移動（電車・自転車など）。判断した理由を出し（電車は出さない）、本人が「車だった」に直せる。
  * 聞く画面（確かめてほしい移動）には出さない。
  */
 export function TripOverride({ trip: t, corrected, onChange }: Props) {
@@ -24,7 +24,7 @@ export function TripOverride({ trip: t, corrected, onChange }: Props) {
       <View style={styles.head}>
         <Icon sf="info.circle" md="info" size={20} color={Colors.navy} />
         <ThemedText style={{ flex: 1 }}>
-          {corrected ? '「車だった」に直しました。計算に入れています。' : `${t.reason ?? '車ではないと判断しました'}。計算に入れていません。`}
+          {corrected ? '「車だった」に直しました。計算に入れています。' : t.guess === 'train' ? '計算に入れていません。' : `${t.reason ?? '車ではないと判断しました'}。計算に入れていません。`}
         </ThemedText>
       </View>
       {corrected ? (

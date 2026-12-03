@@ -9,7 +9,7 @@ import type { LocationPoint } from '@/location/source';
 
 import { calcEv, type EvInput, type EvResult } from './ev';
 import { distanceM, nearBox, type LatLng } from './geo';
-import { detectStops, detectTrips, estimateHome, type Stop, type Trip } from './trips';
+import { detectStops, detectTrips, addStopCandidates, estimateHomeCandidates, type HomeCandidate, type Stop, type Trip } from './trips';
 
 /** 充電スポットに止まった：スポットから150m以内に15分以上 */
 const CHARGER_STOP_M = 150;
@@ -21,6 +21,8 @@ export type ChargeAnswer = { charged: boolean; yen?: number | null };
 export type Answers = {
   /** 家の推定を本人が確かめたか（true：はい／false：ちがう） */
   homeConfirmed?: boolean | null;
+  /** 本人が候補から選んだ家の場所（1番目の候補のときは無し） */
+  homeAt?: LatLng | null;
   /** 移動の答え（電車・バスかも → 車だった など） */
   trips?: Record<string, 'car' | 'transit'>;
   /** 充電スポットで「ここで充電しましたか？」の答え */
@@ -40,6 +42,8 @@ export type DayInfo = {
 
 export type Analysis = {
   home: LatLng | null;
+  /** 家の候補（夜にいた場所。多い順） */
+  homeCandidates: HomeCandidate[];
   trips: Trip[];
   stops: Stop[];
   days: DayInfo[];
@@ -57,7 +61,10 @@ export function analyze(
 ): Analysis {
   const { startedAt, days, until, evInput, answers } = options;
   const periodStart = jstMidnight(startedAt);
-  const home = answers.homeConfirmed === false ? null : estimateHome(points);
+  const homeCandidates = estimateHomeCandidates(points);
+  const first = homeCandidates[0];
+  const home =
+    answers.homeConfirmed === false ? null : (answers.homeAt ?? (first ? { lat: first.lat, lng: first.lng } : null));
   const trips = detectTrips(points, answers.trips ?? {});
   const stops = detectStops(points, trips, home, until);
   const carTrips = trips.filter((t) => t.kind === 'car');
@@ -82,6 +89,7 @@ export function analyze(
 
   return {
     home,
+    homeCandidates: addStopCandidates(homeCandidates, stops),
     trips,
     stops,
     days: dayInfos,
