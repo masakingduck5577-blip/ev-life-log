@@ -7,7 +7,7 @@ import { Colors, Radius, Spacing } from '@/constants/theme';
 import { co2Analogies, co2Reduction } from '@/data/co2';
 import { EVS, PARAMS } from '@/data/simulator';
 import { formatNumber, formatShortDate, formatYen, jstMidnight } from '@/lib/format';
-import { useRecordingActions } from '@/recording/recording-context';
+import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import type { AnalysisResult } from '@/recording/use-analysis';
 
 import { Icon } from './icon';
@@ -116,21 +116,36 @@ export function OwnCostSection({ result }: { result: AnalysisResult }) {
   );
 }
 
-/** 2. EVのバッテリー残量（グラフ） */
+/** 2. 電池の残り（グラフと、その下の3つ。見本 v4 の B） */
 export function BatterySection({ result }: { result: AnalysisResult }) {
+  const snapshot = useRecording();
+  const now = useNow(snapshot.clock);
+  const recording = getProgress(snapshot, now).status === 'recording';
   const { ev } = result.analysis;
-  const low = ev.normal.days.reduce((m, d) => (d.minSoc < m.minSoc ? d : m), ev.normal.days[0]);
+  const { normal } = ev;
+  const low = normal.days.reduce((m, d) => (d.minSoc < m.minSoc ? d : m), normal.days[0]);
 
   return (
-    <Section title="EVのバッテリー残量" icon={{ sf: 'battery.75percent', md: 'battery_5_bar' }}>
-      <SocChart start={jstMidnight(ev.normal.days[0].dayStart)} days={ev.days} normal={ev.normal.trace} />
-      {/* グラフの大事な数字は、文字でも出す（色だけで伝えない） */}
-      <ResultRow
-        label="最も減ったときの残量"
-        value={`${Math.round(low.minSoc)}%`}
-        sub={formatShortDate(low.dayStart)}
-        icon={{ sf: 'arrow.down.circle', md: 'arrow_circle_down' }}
+    <Section title="電池の残り" icon={{ sf: 'battery.75percent', md: 'battery_5_bar' }}>
+      <View style={styles.evLine}>
+        <ThemedText type="bold">EVだったら</ThemedText>
+        <ThemedText type="note" color="sub">
+          {ev.ev.name}
+        </ThemedText>
+      </View>
+      <SocChart
+        start={jstMidnight(normal.days[0].dayStart)}
+        days={normal.days.length}
+        normal={normal.trace}
+        charges={normal.charges}
+        now={recording ? now : null}
       />
+      {/* グラフの大事な数字は、文字でも出す（色だけで伝えない） */}
+      <View>
+        <ResultRow label="最も減ったとき" value={`${Math.round(low.minSoc)}%`} sub={formatShortDate(low.dayStart)} />
+        <ResultRow label="家での充電" value={`${normal.homeCharges}回`} />
+        <ResultRow label="外での充電" value={`${normal.publicCharges}回`} sub="外出中に20%まで減ったとき" />
+      </View>
     </Section>
   );
 }
@@ -237,5 +252,11 @@ const styles = StyleSheet.create({
   },
   rowValueText: {
     textAlign: 'right',
+  },
+  evLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
   },
 });

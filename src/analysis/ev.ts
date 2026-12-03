@@ -4,7 +4,7 @@
  * - 電費：カタログ値 ÷ 実際の係数（0.9）÷ 季節の係数（夏0.9・冬0.7・春秋1）
  * - 電池は100%まで充電する想定。安心ラインは20%
  * - 家での充電：家に1時間以上止めたら、止めた時間 × 家の充電の速さ（仮：3kW）で100%まで
- * - 電池が安心ラインを下回りそうなら、その前に外で急速充電（80%まで）したことにする
+ * - 外での充電：外出中に安心ライン（20%）まで減ったら1回と数え、80%まで充電したことにしてその後を計算する
  * - 費用：家の電気代・外の充電の単価・ガソリン代はシミュレーターと同じ
  */
 
@@ -65,6 +65,8 @@ export type SeasonResult = {
   publicKwh: number;
   publicCharges: number;
   homeCharges: number;
+  /** 外で充電した時刻と、そのときの残り（20%）。グラフに印を出す */
+  charges: SocPoint[];
 };
 
 export type EvResult = {
@@ -130,6 +132,7 @@ function simulate(
   let homeKwh = 0;
   let homeCharges = 0;
   const trace: SocPoint[] = [{ t: periodStart, soc }];
+  const charges: SocPoint[] = [];
   const mark = (t: number) => trace.push({ t, soc });
 
   type Ev = { t: number; trip?: Trip; stop?: Stop };
@@ -154,16 +157,26 @@ function simulate(
   function step(e: Ev, d: DayBattery) {
     if (e.trip) {
       const need = e.trip.distanceKm * perKm;
-      // 安心ラインを下回りそうなら、先に外で急速充電
+      const dur = e.trip.end - e.trip.start;
       mark(e.trip.start);
-      if (soc - (need / cap) * 100 < SAFE_SOC) {
-        const add = Math.max(0, ((PUBLIC_TARGET_SOC - soc) / 100) * cap);
-        soc += (add / cap) * 100;
+      // 外出中に安心ライン（20%）まで減ったら、そこで外で充電（80%まで）したことにして続ける
+      let left = need;
+      let t = e.trip.start;
+      while (soc - (left / cap) * 100 < SAFE_SOC) {
+        const canUse = Math.max(0, ((soc - SAFE_SOC) / 100) * cap);
+        t += need > 0 ? dur * (canUse / need) : 0;
+        left -= canUse;
+        soc = SAFE_SOC;
+        mark(t);
+        d.minSoc = Math.min(d.minSoc, soc);
+        charges.push({ t, soc });
+        const add = ((PUBLIC_TARGET_SOC - SAFE_SOC) / 100) * cap;
+        soc = PUBLIC_TARGET_SOC;
         publicKwh += add;
         d.publicCharges++;
-        mark(e.trip.start);
+        mark(t);
       }
-      soc -= (need / cap) * 100;
+      soc -= (left / cap) * 100;
       mark(e.trip.end);
       d.km += e.trip.distanceKm;
       d.usedKwh += need;
@@ -199,6 +212,7 @@ function simulate(
     publicKwh,
     publicCharges,
     homeCharges,
+    charges,
   };
 }
 
