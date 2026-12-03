@@ -74,6 +74,8 @@ describe('線路の近くを走る車を電車にしない', () => {
       const trips = detectTrips(s.points);
       assert.equal(kinds(trips, 'train').length, 0, summary(trips));
       assert.equal(kinds(trips, 'car').length, 1, summary(trips));
+      // 線路の上を長く通ったので、迷った移動として本人に聞く
+      assert.equal(trips.filter((t) => t.needsAnswer).length, 1, summary(trips));
     });
   }
 });
@@ -85,6 +87,7 @@ describe('運転の区切り', () => {
     const car = kinds(trips, 'car');
     assert.equal(trips.length, 1, summary(trips));
     assert.equal(car.length, 1, summary(trips));
+    assert.equal(car[0].needsAnswer, false, summary(trips));
     assert.ok(Math.abs(car[0].distanceKm - s.info!.pathM / 1000) < 0.5, `${summary(trips)}（道 ${(s.info!.pathM / 1000).toFixed(1)}km）`);
   });
 });

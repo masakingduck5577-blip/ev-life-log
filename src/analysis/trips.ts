@@ -108,6 +108,11 @@ const STAY_RADIUS_M = 150;
 /** 家の推定で「動いている点」を除くための速さ（m/s） */
 export const CAR_MIN_SPEED = DRIVE_SPEED;
 
+/** 迷った移動（本人に聞く）：車と判断したが、点のこの割合以上が線路の上 */
+const UNSURE_RAIL_SHARE = 0.6;
+/** 迷った移動として聞く長さ（m）。短い移動は聞かない */
+const UNSURE_MIN_M = 1000;
+
 /** car：車／train：電車（線路の上）／other：車ではない（自転車など） */
 export type TripKind = 'car' | 'train' | 'other';
 
@@ -129,7 +134,10 @@ export type Trip = {
   kind: TripKind;
   /** 車ではないと判断した理由（画面に出す）。車なら null */
   reason: string | null;
-  /** 本人に聞く必要があるか（今の決まりでは聞かない。判断した理由を出して、本人が直せるようにする） */
+  /**
+   * 本人に聞く必要があるか（迷った移動）。車と判断したが、線路の上を長く通った移動。
+   * 答えは answers に入り、答えたあとも true のまま（答えたかは answers で見る）
+   */
   needsAnswer: boolean;
   /** 運転の中で止まって待っていた時間（分）と、その場所 */
   waitMin: number;
@@ -208,6 +216,7 @@ export function makeTrip(
   guess: TripKind,
   reason: string | null,
   answers: Record<string, 'car' | 'transit'>,
+  unsure = false,
 ): Trip | null {
   const { points, ms, sp } = track;
   const seg = points.slice(s, e + 1);
@@ -223,8 +232,8 @@ export function makeTrip(
   let max = 0;
   for (let k = s; k <= e; k++) max = Math.max(max, sp[k]);
   const id = String(ms[s]);
-  // 本人が「車だった」と直したものは車にする
-  const kind: TripKind = answers[id] === 'car' ? 'car' : guess;
+  // 本人の答え：「車だった」は車、「車ではない」は電車にする
+  const kind: TripKind = answers[id] === 'car' ? 'car' : answers[id] === 'transit' ? 'train' : guess;
   return {
     id,
     start: ms[s],
@@ -236,7 +245,7 @@ export function makeTrip(
     guess,
     kind,
     reason,
-    needsAnswer: false,
+    needsAnswer: unsure,
     waitMin: waits.reduce((sum, w) => sum + w.durationMin, 0),
     waits,
     path: thin(seg),
@@ -268,14 +277,15 @@ export function detectTrips(
   const trips: Trip[] = [];
   for (const [s, e] of findDriveRanges(track)) {
     for (const piece of classifyRange(track, s, e)) {
-      const trip = makeTrip(track, piece.s, piece.e, piece.kind, piece.reason, answers);
+      const trip = makeTrip(track, piece.s, piece.e, piece.kind, piece.reason, answers, piece.unsure);
       if (trip) trips.push(trip);
     }
   }
   return trips;
 }
 
-type Piece = { s: number; e: number; kind: TripKind; reason: string | null };
+/** unsure：迷った（車と判断したが、線路の上を長く通った） */
+type Piece = { s: number; e: number; kind: TripKind; reason: string | null; unsure?: boolean };
 
 /** 1回の運転を、電車の区間と車（または車ではない）の区間に分ける。順番は 新幹線・電車・LRT → 自転車など */
 export function classifyRange(track: Track, s: number, e: number): Piece[] {
@@ -342,6 +352,11 @@ export function classifyRange(track: Track, s: number, e: number): Piece[] {
     const ev = stopEvidence(track, p.s, p.e);
     if (!subway && near >= n * 0.7 && ev.atStation >= 3 && ev.atStation >= ev.stops * LOCAL_STATION_SHARE) {
       return { ...p, kind: 'train' as TripKind, reason: '電車と判断しました（線路の近くを通り、駅で止まっていました）' };
+    }
+    // 迷った移動：車と判断したが、1km以上で、点の6割以上が線路の上（電車の条件には足りない）。本人に聞く
+    if (p.kind === 'car') {
+      const onRail = track.points.slice(p.s, p.e + 1).filter((q) => railHit(q) != null).length;
+      if (onRail >= n * UNSURE_RAIL_SHARE && lengthM(track, p.s, p.e) >= UNSURE_MIN_M) return { ...p, unsure: true };
     }
     return p;
   });

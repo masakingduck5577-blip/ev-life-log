@@ -2,24 +2,19 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
-import { spotsNearRoute } from '@/analysis/analyze';
-import { HOME_CHARGE_KW } from '@/analysis/ev';
+import type { Trip } from '@/analysis/trips';
 import { Button } from '@/components/button';
 import { InfoBox } from '@/components/info-box';
-import { chargerKindLabel, chargerMarker, isDriving, TRIP_LABEL } from '@/components/labels';
-import { StatRow, StatTile } from '@/components/link-row';
-import { RouteMap, type MapMarker } from '@/components/route-map';
-import { SocChart, sliceTrace } from '@/components/soc-chart';
+import { chargerKindLabel, isDriving, TRIP_LABEL } from '@/components/labels';
 import { TripOverride } from '@/components/trip-override';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
-import { DAY_MS } from '@/lib/clock';
-import { formatDate, formatDuration, formatKm, formatTime, fromDateKey } from '@/lib/format';
+import { formatDuration, formatShortDate, formatTime, fromDateKey } from '@/lib/format';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import { useAnalysis } from '@/recording/use-analysis';
 
-/** 4. 1日の記録（/day?date=2026-11-18） */
+/** 1日の記録（/day?date=2026-11-18）：日付・距離・運転の回数 → 移動の一覧 → EVだったら（見本 v4 の C） */
 export default function DayScreen() {
   const { date } = useLocalSearchParams<{ date: string }>();
   const dayStart = fromDateKey(String(date));
@@ -33,7 +28,7 @@ export default function DayScreen() {
   const dayIndex = a?.days.findIndex((d) => d.dayStart === dayStart) ?? -1;
   const day = a && dayIndex >= 0 ? a.days[dayIndex] : null;
   // 読み込みが終わるまでは日付を出さない（サーバーで作る HTML には ?date= がないため、最初の表示をそろえる）
-  const title = ready && Number.isFinite(dayStart) ? `${formatDate(dayStart)}の記録` : '1日の記録';
+  const title = ready && Number.isFinite(dayStart) ? formatShortDate(dayStart) : '1日の記録';
 
   if (!result || !a || !day) {
     return (
@@ -44,83 +39,43 @@ export default function DayScreen() {
   }
 
   const battery = result.analysis.ev.normal.days[dayIndex];
-  const spots = spotsNearRoute(day.carTrips).slice(0, 30);
   const chargerStops = a.chargerStops.filter((c) => c.stop.start >= dayStart && c.stop.start < dayStart + 86400000);
-  const homeCharge = result.evInput.homeEnv !== 'none';
-
-  const markers: MapMarker[] = [
-    ...spots.map((s) => chargerMarker(s.charger, `通った道から約${Math.round(s.nearestM)}m`)),
-    ...(a.home ? [{ id: 'home', kind: 'home' as const, lat: a.home.lat, lng: a.home.lng, title: '家' }] : []),
-  ];
 
   return (
     <Screen title={title} back>
-      <RouteMap
-        label={`${formatDate(dayStart)}に通った道と充電スポットの地図`}
-        fitKey={String(date)}
-        height={280}
-        paths={day.trips.map((t) => ({ points: t.path, kind: t.kind === 'car' ? 'car' : 'transit' }))}
-        markers={markers}
-      />
-      <ThemedText type="note" color="sub">
-        青い線：車／灰色の点線：車ではない移動。印：家・急（急速）・普（普通）・H（Honda Charge）
-      </ThemedText>
+      <View style={styles.summary} accessible accessibilityLabel={`${Math.round(day.carKm)}km、運転${day.carTrips.length}回`}>
+        <ThemedText style={styles.bigKm}>{Math.round(day.carKm)}</ThemedText>
+        <ThemedText color="sub">km</ThemedText>
+        <ThemedText color="sub" style={{ marginLeft: Spacing.two }}>
+          運転{day.carTrips.length}回
+        </ThemedText>
+      </View>
 
-      <StatRow>
-        <StatTile label="走った距離" value={formatKm(day.carKm)} />
-        <StatTile label="運転の回数" value={`${day.carTrips.length}回`} />
-      </StatRow>
-
-      <Section title="EVのバッテリー残量" icon={{ sf: 'battery.75percent', md: 'battery_5_bar' }}>
-        <SocChart
-          start={dayStart}
-          days={1}
-          normal={sliceTrace(result.analysis.ev.normal.trace, dayStart, dayStart + DAY_MS)}
-        />
-        <StatRow>
-          <StatTile
-            label="朝 → 夜"
-            value={`${Math.round(battery.startSoc)}% → ${Math.round(battery.endSoc)}%`}
+      <Section title="移動">
+        {day.trips.length === 0 ? <ThemedText color="sub">この日は移動がありません。</ThemedText> : null}
+        {day.trips.map((t) => (
+          <TripRow
+            key={t.id}
+            trip={t}
+            driving={isDriving(t, now, recording)}
+            answer={answers.trips?.[t.id] ?? null}
+            onAnswer={(v) => void actions.answerTrip(t.id, v)}
           />
-          <StatTile
-            label="最も減ったときの残量"
-            value={`${Math.round(battery.minSoc)}%`}
-          />
-        </StatRow>
+        ))}
       </Section>
 
-      {a.home ? (
-        <Section title="家に止めていた時間" icon={{ sf: 'house', md: 'home' }}>
-          <ThemedText>
-            {formatDuration(battery.homeParkMin)}（充電できる量 約{Math.round(battery.homeChargeableKwh)}kWh）
-          </ThemedText>
-          <ThemedText type="note" color="sub">
-            家の充電の速さ {HOME_CHARGE_KW}kW（200Vの普通充電の目安）で計算。
-            {homeCharge ? `この日に家で入れた量 約${battery.homeChargedKwh.toFixed(1)}kWh。` : '家で充電できない設定なので、計算に入れていません。'}
-          </ThemedText>
+      {battery && day.carTrips.length ? (
+        <Section title="EVだったら">
+          <View style={styles.evRow}>
+            <ThemedText style={{ flex: 1 }}>いちばん減ったとき</ThemedText>
+            <ThemedText style={styles.evValue}>{Math.round(battery.minSoc)}%</ThemedText>
+          </View>
+          <View style={[styles.evRow, { borderBottomWidth: 0 }]}>
+            <ThemedText style={{ flex: 1 }}>外での充電</ThemedText>
+            <ThemedText style={styles.evValue}>{battery.publicCharges}回</ThemedText>
+          </View>
         </Section>
       ) : null}
-
-      <Section title="移動" icon={{ sf: 'car', md: 'directions_car' }}>
-        {day.trips.length === 0 ? <ThemedText color="sub">この日は移動がありません。</ThemedText> : null}
-        {day.trips.map((t) => {
-          const answered = answers.trips?.[t.id];
-          return (
-            <View key={t.id} style={styles.trip}>
-              <View style={styles.tripHead}>
-                <ThemedText style={styles.tripTime}>
-                  {formatTime(t.start)}〜{isDriving(t, now, recording) ? '' : formatTime(t.end)}
-                </ThemedText>
-                <ThemedText type="bold">{isDriving(t, now, recording) ? '運転中' : TRIP_LABEL[t.kind]}</ThemedText>
-                <ThemedText style={styles.tripKm}>{formatKm(t.distanceKm)}</ThemedText>
-              </View>
-              {t.guess !== 'car' ? (
-                <TripOverride trip={t} corrected={answered === 'car'} onChange={(v) => void actions.answerTrip(t.id, v)} />
-              ) : null}
-            </View>
-          );
-        })}
-      </Section>
 
       {carType === 'ownEv' && chargerStops.length ? (
         <Section title="充電スポットに止まりました" icon={{ sf: 'ev.charger', md: 'ev_station' }}>
@@ -136,19 +91,61 @@ export default function DayScreen() {
           ))}
         </Section>
       ) : null}
-
-      <Section title="近くの充電スポット" icon={{ sf: 'mappin.and.ellipse', md: 'location_on' }} description="この日に車で通った道から500m以内。">
-        {spots.length === 0 ? <ThemedText color="sub">ありません。</ThemedText> : null}
-        {spots.slice(0, 8).map((s) => (
-          <View key={s.charger.id} style={styles.spot}>
-            <ThemedText style={{ flex: 1 }}>{s.charger.name}</ThemedText>
-            <ThemedText type="note" color="sub">
-              {chargerKindLabel(s.charger)}・約{Math.round(s.nearestM)}m
-            </ThemedText>
-          </View>
-        ))}
-      </Section>
     </Screen>
+  );
+}
+
+/**
+ * 移動の1行（時刻・種類・距離）。迷った移動は、その行の中で「車／車ではない」を押して答える。
+ * 車ではないと判断した移動（電車など）は、「車だった」に直せる。
+ */
+function TripRow({
+  trip: t,
+  driving,
+  answer,
+  onAnswer,
+}: {
+  trip: Trip;
+  driving: boolean;
+  answer: 'car' | 'transit' | null;
+  onAnswer: (v: 'car' | 'transit' | null) => void;
+}) {
+  const asking = t.needsAnswer && answer == null;
+  const label = driving ? '運転中' : asking ? `${t.guess === 'car' ? '電車' : TRIP_LABEL[t.guess]}かも` : TRIP_LABEL[t.kind];
+  return (
+    <View style={[styles.trip, asking && styles.tripAsk]}>
+      <View style={styles.tripHead}>
+        <ThemedText color="sub" style={styles.tripTime}>
+          {formatTime(t.start)}〜{driving ? '' : formatTime(t.end)}
+        </ThemedText>
+        <ThemedText type="bold" style={{ flex: 1 }}>
+          {label}
+        </ThemedText>
+        <ThemedText type="bold">{t.distanceKm < 10 ? t.distanceKm.toFixed(1) : Math.round(t.distanceKm)}km</ThemedText>
+      </View>
+      {asking ? (
+        <>
+          <View style={styles.ask}>
+            <View style={styles.askMark}>
+              <ThemedText style={styles.askMarkText}>!</ThemedText>
+            </View>
+            <ThemedText type="bold">この移動は車でしたか？</ThemedText>
+          </View>
+          <View style={styles.row2}>
+            <View style={{ flex: 1 }}>
+              <Button label="車" variant="secondary" onPress={() => onAnswer('car')} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="車ではない" variant="secondary" onPress={() => onAnswer('transit')} />
+            </View>
+          </View>
+        </>
+      ) : t.needsAnswer ? (
+        <Button label="答えを直す" variant="secondary" onPress={() => onAnswer(null)} />
+      ) : t.guess !== 'car' ? (
+        <TripOverride trip={t} corrected={answer === 'car'} onChange={(v) => onAnswer(v)} />
+      ) : null}
+    </View>
   );
 }
 
@@ -218,11 +215,27 @@ function ChargeQuestion({
 }
 
 const styles = StyleSheet.create({
+  summary: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: Spacing.one,
+  },
+  bigKm: {
+    fontSize: 40,
+    lineHeight: 48,
+    fontWeight: 800,
+    color: Colors.navy,
+  },
   trip: {
     gap: Spacing.two,
-    paddingVertical: Spacing.two,
+    paddingVertical: Spacing.three,
+    paddingHorizontal: Spacing.two,
     borderBottomWidth: 1,
     borderColor: Colors.line,
+  },
+  tripAsk: {
+    backgroundColor: Colors.evTint,
+    borderRadius: Radius.sm,
   },
   tripHead: {
     flexDirection: 'row',
@@ -230,23 +243,43 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   tripTime: {
-    width: 110,
+    width: 116,
   },
-  tripKm: {
-    flex: 1,
-    textAlign: 'right',
+  ask: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  askMark: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: Colors.ev,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  askMarkText: {
+    color: Colors.onEv,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: 800,
+  },
+  evRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    borderBottomWidth: 1,
+    borderColor: Colors.line,
+  },
+  evValue: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: 800,
+    color: Colors.navy,
   },
   row2: {
     flexDirection: 'row',
     gap: Spacing.two,
-  },
-  spot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    minHeight: 40,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
   },
   charge: {
     gap: Spacing.two,

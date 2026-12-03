@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { Platform, View } from 'react-native';
 
 import { Button, Choice } from '@/components/button';
+import { DayCards } from '@/components/day-cards';
+import { DayRing } from '@/components/day-ring';
 import { InfoBox } from '@/components/info-box';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -98,6 +100,15 @@ export default function DevSettingsScreen() {
             ) : null}
           </View>
         ))}
+      </Section>
+
+      <Section title="見た目の確認：8日目のリングと「確認」のカード" description="テストデータは7日分なので、ここで見た目だけ確かめます。">
+        <View style={{ alignItems: 'center' }}>
+          <DayRing days={8} seenKey="dev-preview" size={180} />
+        </View>
+        <DayCards
+          days={[0, 1, 2].map((i) => ({ dayStart: Date.parse('2026-12-04T00:00:00+09:00') + i * 86400000, km: [0, 17, 186][i], today: i === 2, needsCheck: i === 2 }))}
+        />
       </Section>
 
       <Section title="はじめからやり直す" description="「はじめに」の画面に戻ります。今の記録は消えます。">

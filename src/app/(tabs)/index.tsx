@@ -1,29 +1,21 @@
 import { router } from 'expo-router';
 import { useRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { dayNeedsCheck } from '@/analysis/alive';
 import { Button } from '@/components/button';
+import { BigNumber, DayCards } from '@/components/day-cards';
+import { DayRing } from '@/components/day-ring';
 import { HomeQuestion } from '@/components/home-question';
-import { Icon } from '@/components/icon';
 import { InfoBox } from '@/components/info-box';
-import { isDriving, TRIP_LABEL } from '@/components/labels';
-import { StatRow, StatTile } from '@/components/link-row';
-import {
-  BatterySection,
-  Co2Section,
-  DifferenceSection,
-  EvVerdictSection,
-  MoreResultsSection,
-  OwnCostSection,
-} from '@/components/result-summary';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
-import { dateKey, formatDate, formatKm, formatShortDate, formatTime, jstDayNumber } from '@/lib/format';
+import { Colors, Radius, Spacing } from '@/constants/theme';
+import { jstDayNumber } from '@/lib/format';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import { useAnalysis } from '@/recording/use-analysis';
 
-/** 記録タブ：記録の状態 → EVだったら → EVのバッテリー残量 → 給油と出先の充電 → 1日の記録 */
+/** 記録タブ：7日間のリング → 走った距離と運転の回数 → 1日ごとのカード（見本 v4 の A・D） */
 export default function RecordScreen() {
   const snapshot = useRecording();
   const actions = useRecordingActions();
@@ -31,47 +23,55 @@ export default function RecordScreen() {
   const progress = getProgress(snapshot, now);
   const result = useAnalysis();
   const openDevSettings = useHiddenTap(() => router.push('/dev'));
-  const { answers, carType } = snapshot;
+  const { answers } = snapshot;
   const a = result?.analysis;
-  const ownEv = carType === 'ownEv';
   const recording = progress.status === 'recording';
-  const today = a?.days.find((d) => jstDayNumber(d.dayStart) === jstDayNumber(now));
-  const hasCarTrips = !!a && a.carTripCount > 0;
+  const seenKey = snapshot.mode === 'test' ? `test-${snapshot.scenarioId}` : 'device';
+
+  // 数えた日だけカードにする（古い日から）
+  const cards = (a?.days ?? [])
+    .filter((d) => d.counted)
+    .map((d) => ({
+      dayStart: d.dayStart,
+      km: d.carKm,
+      today: recording && jstDayNumber(d.dayStart) === jstDayNumber(now),
+      needsCheck: dayNeedsCheck(d, answers),
+    }));
 
   return (
     <Screen title="EVライフログ" tabs onTitlePress={openDevSettings}>
       {!snapshot.ready ? (
-        <Section title="記録中の状態">
-          <ThemedText color="sub">読み込んでいます</ThemedText>
-        </Section>
+        <ThemedText color="sub">読み込んでいます</ThemedText>
       ) : progress.status === 'notStarted' ? (
         <Section title="記録中の状態">
           <ThemedText>まだ記録していません。</ThemedText>
         </Section>
       ) : (
         <>
-          {/* 記録の状態（いちばん上。距離と回数だけ） */}
-          <Section title={recording ? '記録中' : '記録を止めました'} icon={{ sf: 'record.circle', md: 'radio_button_checked' }}>
-            <StatRow>
-              <StatTile label="走った距離" value={formatKm(a?.carKm ?? 0)} />
-              <StatTile label="運転の回数" value={`${a?.carTripCount ?? 0}回`} />
-            </StatRow>
-            {snapshot.error ? (
-              <InfoBox tone="warn" title="うまく動いていません">
-                {snapshot.error}
-              </InfoBox>
-            ) : null}
-          </Section>
+          <View style={styles.panel}>
+            <DayRing days={progress.days} seenKey={seenKey} />
+            <View style={styles.button}>
+              <Button label="結果を見る" disabled={!result} onPress={() => router.push('/result')} />
+            </View>
+          </View>
 
-          {/* EVだったらの結果 */}
-          {result && hasCarTrips ? (
-            <>
-              {ownEv ? <OwnCostSection result={result} /> : <EvVerdictSection result={result} />}
-              <BatterySection result={result} />
-            </>
-          ) : (
-            <InfoBox>車での移動が記録されると、ここに結果が出ます。</InfoBox>
-          )}
+          <View style={[styles.panel, styles.totals]}>
+            <BigNumber label="走った距離" value={String(Math.round(a?.carKm ?? 0))} unit="km" />
+            <BigNumber label="運転の回数" value={String(a?.carTripCount ?? 0)} unit="回" />
+          </View>
+
+          {snapshot.error ? (
+            <InfoBox tone="warn" title="うまく動いていません">
+              {snapshot.error}
+            </InfoBox>
+          ) : null}
+
+          {cards.length ? (
+            <View style={{ gap: Spacing.two }}>
+              <ThemedText type="heading">1日ごと</ThemedText>
+              <DayCards days={cards} />
+            </View>
+          ) : null}
 
           {/* 本人に確かめること（結果に関わる） */}
           {a && answers.homeConfirmed == null ? <HomeQuestion candidates={a.homeCandidates} /> : null}
@@ -80,74 +80,6 @@ export default function RecordScreen() {
               <Button label="家の場所を選び直す" variant="secondary" onPress={() => void actions.answerHome(null)} />
             </InfoBox>
           ) : null}
-
-          {result && hasCarTrips ? (
-            <>
-              {!ownEv ? <DifferenceSection result={result} /> : null}
-              <Co2Section result={result} />
-              <MoreResultsSection result={result} ownEv={ownEv} />
-            </>
-          ) : null}
-
-          {/* 今日の移動 */}
-          {recording && today ? (
-            <Section title="今日の移動" icon={{ sf: 'car', md: 'directions_car' }}>
-              {today.trips.length === 0 ? (
-                <ThemedText color="sub">まだ移動していません。</ThemedText>
-              ) : (
-                today.trips.map((t) => (
-                  <View key={t.id} style={styles.tripRow}>
-                    <ThemedText style={styles.tripTime}>
-                      {formatTime(t.start)}〜{isDriving(t, now, recording) ? '' : formatTime(t.end)}
-                    </ThemedText>
-                    <ThemedText type="bold">{isDriving(t, now, recording) ? '運転中' : TRIP_LABEL[t.kind]}</ThemedText>
-                    <ThemedText style={styles.tripKm}>{formatKm(t.distanceKm)}</ThemedText>
-                  </View>
-                ))
-              )}
-            </Section>
-          ) : null}
-
-          {/* 1日の記録（新しい日から） */}
-          <Section title="1日の記録" icon={{ sf: 'calendar', md: 'calendar_today' }}>
-            <View role="list">
-              {(a?.days ?? [])
-                .map((d, i) => ({ d, battery: a?.ev.normal.days[i] }))
-                .reverse()
-                .map(({ d, battery }) => {
-                  const isToday = recording && jstDayNumber(d.dayStart) === jstDayNumber(now);
-                  const notCar = d.trips.filter((t) => t.kind !== 'car').length;
-                  return (
-                    <Pressable
-                      key={d.dayStart}
-                      role="listitem"
-                      aria-label={`${formatDate(d.dayStart)}の記録`}
-                      onPress={() => router.push({ pathname: '/day', params: { date: dateKey(d.dayStart) } })}
-                      style={({ pressed }) => [styles.day, isToday && styles.dayToday, pressed && { opacity: 0.7 }]}>
-                      <ThemedText type="bold" style={styles.dayDate}>
-                        {`${formatShortDate(d.dayStart)}${isToday ? ' 今日' : ''}`}
-                      </ThemedText>
-                      <View style={styles.dayInfo}>
-                        <ThemedText>
-                          {d.carTrips.length ? `車 ${d.carTrips.length}回・${formatKm(d.carKm)}` : '車の運転なし'}
-                        </ThemedText>
-                        {battery && d.carTrips.length ? (
-                          <ThemedText type="note" color="sub">
-                            最も減ったとき {Math.round(battery.minSoc)}%
-                          </ThemedText>
-                        ) : null}
-                      </View>
-                      {notCar ? (
-                        <ThemedText type="note" color="sub">
-                          車以外 {notCar}
-                        </ThemedText>
-                      ) : null}
-                      <Icon sf="chevron.right" md="chevron_right" size={18} color={Colors.sub} />
-                    </Pressable>
-                  );
-                })}
-            </View>
-          </Section>
         </>
       )}
 
@@ -155,9 +87,7 @@ export default function RecordScreen() {
       {snapshot.mode === 'device' && recording ? (
         <Button label="記録を止める" variant="secondary" onPress={() => void actions.stopDeviceRecording()} />
       ) : null}
-      {__DEV__ ? (
-        <Button label="開発用の設定" variant="secondary" onPress={() => router.push('/dev')} />
-      ) : null}
+      {__DEV__ ? <Button label="開発用の設定" variant="secondary" onPress={() => router.push('/dev')} /> : null}
     </Screen>
   );
 }
@@ -176,39 +106,21 @@ function useHiddenTap(onOpen: () => void) {
 }
 
 const styles = StyleSheet.create({
-  tripRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    minHeight: 40,
-    borderBottomWidth: 1,
+  panel: {
+    backgroundColor: Colors.panel,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     borderColor: Colors.line,
-  },
-  tripTime: {
-    width: 110,
-  },
-  tripKm: {
-    flex: 1,
-    textAlign: 'right',
-  },
-  day: {
-    flexDirection: 'row',
+    padding: Spacing.four,
     alignItems: 'center',
-    gap: Spacing.two,
-    minHeight: MinTouch + 12,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
+    gap: Spacing.four,
   },
-  dayToday: {
-    backgroundColor: Colors.evTint,
-    borderRadius: Radius.sm,
+  button: {
+    alignSelf: 'stretch',
+    paddingHorizontal: Spacing.four,
   },
-  dayDate: {
-    width: 110,
-  },
-  dayInfo: {
-    flex: 1,
+  totals: {
+    flexDirection: 'row',
+    paddingVertical: Spacing.three,
   },
 });
