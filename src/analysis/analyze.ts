@@ -34,6 +34,8 @@ export type SpotNearRoute = { charger: Charger; passes: number; nearestM: number
 
 export type DayInfo = {
   dayStart: number;
+  /** 数える日か（記録が動いていた日） */
+  counted: boolean;
   trips: Trip[];
   carTrips: Trip[];
   carKm: number;
@@ -57,7 +59,16 @@ export type Analysis = {
 
 export function analyze(
   points: LocationPoint[],
-  options: { startedAt: number; days: number; until: number; evInput: EvInput; answers: Answers },
+  options: {
+    startedAt: number;
+    /** 始めた日からの暦の日数 */
+    days: number;
+    until: number;
+    evInput: EvInput;
+    answers: Answers;
+    /** 数える日の 0:00（記録が動いていた日）。省くと全部の日を数える */
+    countedDays?: number[];
+  },
 ): Analysis {
   const { startedAt, days, until, evInput, answers } = options;
   const periodStart = jstMidnight(startedAt);
@@ -80,6 +91,7 @@ export function analyze(
     const dStops = stops.filter((s) => inDay(s.start));
     return {
       dayStart: from,
+      counted: options.countedDays ? options.countedDays.includes(from) : true,
       trips: dTrips,
       carTrips: dCar,
       carKm: dCar.reduce((s, t) => s + t.distanceKm, 0),
@@ -98,7 +110,7 @@ export function analyze(
     needsAnswer: trips.filter((t) => t.needsAnswer),
     chargerStops,
     spots: spotsNearRoute(carTrips),
-    ev: calcEv(evInput, trips, stops, periodStart, days, until),
+    ev: calcEv(evInput, trips, stops, periodStart, days, until, dayInfos.filter((d) => d.counted).length),
   };
 }
 

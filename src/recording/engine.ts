@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import {
   createRealClock,
@@ -8,15 +8,18 @@ import {
   type PlaybackSpeed,
   type SimClock,
 } from '@/lib/clock';
+import type { AliveMark } from '@/analysis/alive';
 import type { Answers, ChargeAnswer } from '@/analysis/analyze';
 import type { HomeEnv } from '@/analysis/ev';
 import type { LatLng } from '@/analysis/geo';
 import { DEFAULT_EV, PARAMS } from '@/data/simulator';
 import { jstMidnight } from '@/lib/format';
 import { createReplaySource, type ReplaySource } from '@/location/replay';
-import { createDeviceSource, type LocationPoint, type LocationSource } from '@/location/source';
+import { onNotificationOpened } from '@/lib/notifications';
+import { createDeviceSource, getLocationPermission, type LocationPoint, type LocationSource } from '@/location/source';
 import { getStore } from '@/storage/store';
 
+import { markAlive } from './alive-marks';
 import { DEVICE_DATASET, testDataset } from './datasets';
 import { startReminders, stopReminders } from './reminders';
 import { DEFAULT_SCENARIO, getScenario, type ScenarioId } from './scenarios';
@@ -84,6 +87,8 @@ export type RecordingSnapshot = {
   stoppedAt: number | null;
   pointCount: number;
   lastPoint: LocationPoint | null;
+  /** 「記録が動いていた」印（スマホの記録）。null はテストデータ（記録した日はすべて数える） */
+  aliveMarks: AliveMark[] | null;
   settings: UserSettings;
   /** 本人の答え（家の確認・電車かバスか・充電したか）。データの組ごと */
   answers: Answers;
@@ -132,6 +137,7 @@ class RecordingEngine {
     stoppedAt: null,
     pointCount: 0,
     lastPoint: null,
+    aliveMarks: null,
     settings: DEFAULT_SETTINGS,
     answers: {},
     error: null,
@@ -190,6 +196,7 @@ class RecordingEngine {
       this.set({ onboarded, carType, mode, scenarioId, settings, devTools });
       await this.setUp();
       this.set({ ready: true });
+      this.watchForeground();
     } catch (e) {
       this.set({ ready: true, error: String(e) });
     }
@@ -226,6 +233,38 @@ class RecordingEngine {
     this.points = [];
   }
 
+  /* ---------- 「記録が動いていた」印 ---------- */
+  private watching = false;
+  /** アプリが前に出たとき・お知らせを開いたときに、記録が動いていれば印をつける */
+  private watchForeground() {
+    if (this.watching || IS_WEB) return;
+    this.watching = true;
+    if (AppState.currentState === 'active') void this.markIfRunning('foreground');
+    AppState.addEventListener('change', (s) => {
+      if (s === 'active') void this.markIfRunning('foreground');
+    });
+    onNotificationOpened(() => void this.markIfRunning('notification'));
+  }
+
+  /** 記録中で、「常に」の許可があり、位置の取得が動いていれば、今日の印をつける */
+  private async markIfRunning(source: string) {
+    const { mode, startedAt, stoppedAt } = this.snapshot;
+    if (mode !== 'device' || startedAt == null || stoppedAt != null) return;
+    try {
+      if ((await getLocationPermission()) !== 'always') return;
+      if (this.source?.isRunning && !(await this.source.isRunning())) return;
+      await markAlive([Date.now()], source);
+      await this.loadAliveMarks();
+    } catch {
+      // 印がつけられなくても、記録は続ける
+    }
+  }
+
+  private async loadAliveMarks() {
+    if (this.snapshot.mode !== 'device') return;
+    this.set({ aliveMarks: await this.store.getAliveMarks(DEVICE_DATASET) });
+  }
+
   /* ---------- テストデータ ---------- */
   private async setUpTest() {
     let scenario = getScenario(this.snapshot.scenarioId);
@@ -253,6 +292,7 @@ class RecordingEngine {
       startedAt: start,
       endsAt: end,
       stoppedAt: null,
+      aliveMarks: null,
     });
     await this.rebuildTestPoints(simTime);
     if (this.snapshot.onboarded) await this.play();
@@ -312,6 +352,7 @@ class RecordingEngine {
     const points = await this.store.getPoints(DEVICE_DATASET);
     this.points = points;
     this.set({
+      aliveMarks: await this.store.getAliveMarks(DEVICE_DATASET),
       clock: this.realClock,
       speed: 1,
       startedAt,
@@ -329,6 +370,7 @@ class RecordingEngine {
   private async startDeviceRecording() {
     const startedAt = Date.now();
     await this.store.clearPoints(DEVICE_DATASET);
+    await this.store.clearAliveMarks(DEVICE_DATASET);
     await this.store.setSetting(KEYS.deviceStartedAt, startedAt);
     await this.store.removeSetting(KEYS.deviceStoppedAt);
     this.points = [];
@@ -342,6 +384,7 @@ class RecordingEngine {
     await startReminders(startedAt);
     try {
       await this.source?.start();
+      await this.markIfRunning('start');
     } catch (e) {
       this.set({ error: String(e) });
     }
@@ -356,6 +399,8 @@ class RecordingEngine {
       pointCount: this.snapshot.pointCount + batch.length,
       lastPoint: batch[batch.length - 1],
     });
+    // スマホの点は、タスクが印もつけている。読み直す
+    if (!save) await this.loadAliveMarks();
   }
 
   /* ---------- 操作 ---------- */
@@ -385,8 +430,9 @@ class RecordingEngine {
       await this.store.removeSetting(KEYS.deviceStartedAt);
       await this.store.removeSetting(KEYS.deviceStoppedAt);
       await this.store.clearPoints(DEVICE_DATASET);
+      await this.store.clearAliveMarks(DEVICE_DATASET);
       this.points = [];
-      this.set({ startedAt: null, endsAt: null, stoppedAt: null, pointCount: 0, lastPoint: null });
+      this.set({ startedAt: null, endsAt: null, stoppedAt: null, pointCount: 0, lastPoint: null, aliveMarks: [] });
     }
   }
 

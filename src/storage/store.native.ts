@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
+import type { AliveMark } from '@/analysis/alive';
 import type { Activity, LocationPoint } from '@/location/source';
 
 import type { Store } from './store';
@@ -26,6 +27,15 @@ CREATE TABLE IF NOT EXISTS points (
   activity TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS points_dataset_ms ON points (dataset, ms);
+CREATE TABLE IF NOT EXISTS alive (
+  dataset TEXT NOT NULL,
+  day TEXT NOT NULL,
+  session TEXT NOT NULL,
+  first_ms INTEGER NOT NULL,
+  last_ms INTEGER NOT NULL,
+  sources TEXT NOT NULL,
+  PRIMARY KEY (dataset, day, session)
+);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY NOT NULL,
   value TEXT NOT NULL
@@ -106,6 +116,52 @@ const store: Store = {
   async clearPoints(dataset) {
     const d = await db();
     await d.runAsync('DELETE FROM points WHERE dataset = ?', dataset);
+  },
+  async markAlive(dataset, m) {
+    const d = await db();
+    const row = await d.getFirstAsync<{ sources: string }>(
+      'SELECT sources FROM alive WHERE dataset = ? AND day = ? AND session = ?',
+      dataset,
+      m.day,
+      m.session,
+    );
+    if (!row) {
+      await d.runAsync(
+        'INSERT INTO alive (dataset, day, session, first_ms, last_ms, sources) VALUES (?, ?, ?, ?, ?, ?)',
+        dataset,
+        m.day,
+        m.session,
+        m.ms,
+        m.ms,
+        m.source,
+      );
+      return;
+    }
+    const sources = row.sources.split(',');
+    if (!sources.includes(m.source)) sources.push(m.source);
+    await d.runAsync(
+      'UPDATE alive SET first_ms = MIN(first_ms, ?), last_ms = MAX(last_ms, ?), sources = ? WHERE dataset = ? AND day = ? AND session = ?',
+      m.ms,
+      m.ms,
+      sources.join(','),
+      dataset,
+      m.day,
+      m.session,
+    );
+  },
+  async getAliveMarks(dataset) {
+    const d = await db();
+    const rows = await d.getAllAsync<{ day: string; session: string; first_ms: number; last_ms: number; sources: string }>(
+      'SELECT day, session, first_ms, last_ms, sources FROM alive WHERE dataset = ? ORDER BY day, first_ms',
+      dataset,
+    );
+    return rows.map(
+      (r): AliveMark => ({ day: r.day, session: r.session, firstMs: r.first_ms, lastMs: r.last_ms, sources: r.sources.split(',') }),
+    );
+  },
+  async clearAliveMarks(dataset) {
+    const d = await db();
+    await d.runAsync('DELETE FROM alive WHERE dataset = ?', dataset);
   },
   async getSetting<T>(key: string) {
     const d = await db();

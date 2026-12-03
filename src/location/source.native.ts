@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 
+import { markAlive } from '@/recording/alive-marks';
 import { DEVICE_DATASET } from '@/recording/datasets';
 import { onPointsRecorded } from '@/recording/reminders';
 import { getStore } from '@/storage/store';
@@ -37,6 +38,11 @@ if (!TaskManager.isTaskDefined(LOCATION_TASK)) {
       if (error || !data?.locations?.length) return;
       const points = data.locations.map(toPoint);
       await getStore().addPoints(DEVICE_DATASET, points);
+      // 位置を受け取った＝記録が動いている。その日の印をつける
+      await markAlive(
+        points.map((p) => Date.parse(p.t)),
+        'location',
+      );
       // 記録のある日が増えたら、「記録がない日」のお知らせを先へ延ばす
       await onPointsRecorded(Date.parse(points[points.length - 1].t));
       listeners.forEach((l) => l(points));
@@ -66,6 +72,9 @@ export function createDeviceSource(): LocationSource {
       if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) {
         await Location.stopLocationUpdatesAsync(LOCATION_TASK);
       }
+    },
+    isRunning() {
+      return Location.hasStartedLocationUpdatesAsync(LOCATION_TASK);
     },
     subscribe(listener) {
       listeners.add(listener);

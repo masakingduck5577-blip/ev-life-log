@@ -36,8 +36,8 @@ export function useAnalysis(): AnalysisResult | null {
   const s = useRecording();
   const now = useNow(s.clock);
   // 記録した日数が変わったときだけ計算し直す（毎秒はしない）
-  const { days } = getProgress(s, now);
-  return computeAnalysis(s.pointCount, s.settings, s.answers, s.startedAt, s.lastPoint, s.ready, days);
+  const { calendarDays, dayStarts } = getProgress(s, now);
+  return computeAnalysis(s.pointCount, s.settings, s.answers, s.startedAt, s.lastPoint, s.ready, calendarDays, dayStarts.join(','));
 }
 
 function computeAnalysis(
@@ -48,8 +48,10 @@ function computeAnalysis(
   lastPoint: LocationPoint | null,
   ready: boolean,
   days: number,
+  /** 数えた日の 0:00 をつないだ文字列（変わったときだけ計算し直すため） */
+  counted: string,
 ): AnalysisResult | null {
-  const key = [pointCount, settings, answers, startedAt, lastPoint, ready, days];
+  const key = [pointCount, settings, answers, startedAt, lastPoint, ready, days, counted];
   if (cache && same(cache.key, key)) return cache.value;
 
   let value: AnalysisResult | null = null;
@@ -57,7 +59,8 @@ function computeAnalysis(
     const points = getRecordingEngine().getPoints();
     const evInput = toEvInput(settings);
     const until = lastPoint ? Date.parse(lastPoint.t) : startedAt;
-    const analysis = analyze(points, { startedAt, days, until, evInput, answers });
+    const countedDays = counted ? counted.split(',').map(Number) : [];
+    const analysis = analyze(points, { startedAt, days, until, evInput, answers, countedDays });
     value = { analysis, evInput, own: ownChargeCost(analysis, evInput, answers) };
   }
   cache = { key, value };

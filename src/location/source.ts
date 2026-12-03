@@ -32,6 +32,8 @@ export type LocationSource = {
   readonly kind: 'device' | 'test';
   start(): Promise<void>;
   stop(): Promise<void>;
+  /** 位置の取得が動いているか（スマホ） */
+  isRunning?(): Promise<boolean>;
   /** 新しい点を受け取る。戻り値を呼ぶと受け取りをやめる。 */
   subscribe(listener: PointsListener): () => void;
 };

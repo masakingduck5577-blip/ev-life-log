@@ -37,3 +37,9 @@ export async function cancelNotification(id: string): Promise<void> {
     // 予約がなければそのまま
   }
 }
+
+/** お知らせを開いたとき（スマホ）。戻り値を呼ぶと受け取りをやめる */
+export function onNotificationOpened(listener: () => void): () => void {
+  const sub = Notifications.addNotificationResponseReceivedListener(() => listener());
+  return () => sub.remove();
+}

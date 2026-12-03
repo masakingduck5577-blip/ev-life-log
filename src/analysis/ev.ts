@@ -209,6 +209,8 @@ export function calcEv(
   periodStart: number,
   days: number,
   until: number,
+  /** 数えた日数（記録が動いていた日）。結果の「○日間」と1年への換算に使う。省くと days */
+  countedDays = days,
 ): EvResult {
   const ev = EVS[input.evKey] ?? EVS['n-one-e'];
   const gas = GASES[ev.rival] ?? Object.values(GASES)[0];
@@ -234,16 +236,18 @@ export function calcEv(
   const perCharge = (ev.batteryKwh * (PUBLIC_TARGET_SOC - SAFE_SOC)) / 100;
   const publicCount = homeCharge ? normal.publicCharges : normal.usedKwh / perCharge;
 
+  // 結果の「○日間」は数えた日数（0日にはしない）
+  const n = Math.max(1, countedDays);
   let verdict: EvResult['verdict'];
   if (!homeCharge) {
     verdict = {
       level: 'public',
-      text: `家で充電できないので、${days}日間で外での充電が約${formatTimes(publicCount)}必要です`,
+      text: `家で充電できないので、${n}日間で外での充電が約${formatTimes(publicCount)}必要です`,
     };
   } else if (normal.publicCharges > 0) {
     verdict = {
       level: 'public',
-      text: `${days}日間で、外での充電が${normal.publicCharges}回必要です`,
+      text: `${n}日間で、外での充電が${normal.publicCharges}回必要です`,
     };
   } else {
     verdict = { level: 'ok', text: '家の充電だけで足ります' };
@@ -254,9 +258,9 @@ export function calcEv(
     evKey: input.evKey,
     gasName: gas.name,
     gasKmPerL,
-    days,
+    days: n,
     totalKm,
-    yearKm: (totalKm / days) * 365,
+    yearKm: (totalKm / n) * 365,
     normal,
     cost: { gas: gasCost, ev: evHome + evPublic, evHome, evPublic, gasLiters },
     publicCount,

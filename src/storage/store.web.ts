@@ -1,3 +1,4 @@
+import type { AliveMark } from '@/analysis/alive';
 import type { LocationPoint } from '@/location/source';
 
 import type { Store } from './store';
@@ -10,6 +11,7 @@ import type { Store } from './store';
 const PREFIX = 'evlifelog:';
 const POINTS_KEY = (dataset: string) => `${PREFIX}points:${dataset}`;
 const SETTING_KEY = (key: string) => `${PREFIX}setting:${key}`;
+const ALIVE_KEY = (dataset: string) => `${PREFIX}alive:${dataset}`;
 
 function storage(): globalThis.Storage | null {
   try {
@@ -69,6 +71,16 @@ function scheduleWrite(dataset: string) {
   }, 500);
 }
 
+const alive = new Map<string, AliveMark[]>();
+function aliveOf(dataset: string): AliveMark[] {
+  let list = alive.get(dataset);
+  if (!list) {
+    list = readJson<AliveMark[]>(ALIVE_KEY(dataset)) ?? [];
+    alive.set(dataset, list);
+  }
+  return list;
+}
+
 const store: Store = {
   async addPoints(dataset, added) {
     if (added.length === 0) return;
@@ -91,6 +103,26 @@ const store: Store = {
     points.set(dataset, []);
     pendingWrites.delete(dataset);
     remove(POINTS_KEY(dataset));
+  },
+  async markAlive(dataset, m) {
+    const list = aliveOf(dataset);
+    const found = list.find((x) => x.day === m.day && x.session === m.session);
+    if (found) {
+      found.firstMs = Math.min(found.firstMs, m.ms);
+      found.lastMs = Math.max(found.lastMs, m.ms);
+      if (!found.sources.includes(m.source)) found.sources.push(m.source);
+    } else {
+      list.push({ day: m.day, session: m.session, firstMs: m.ms, lastMs: m.ms, sources: [m.source] });
+      list.sort((a, b) => a.day.localeCompare(b.day) || a.firstMs - b.firstMs);
+    }
+    writeJson(ALIVE_KEY(dataset), list);
+  },
+  async getAliveMarks(dataset) {
+    return aliveOf(dataset).map((m) => ({ ...m, sources: [...m.sources] }));
+  },
+  async clearAliveMarks(dataset) {
+    alive.set(dataset, []);
+    remove(ALIVE_KEY(dataset));
   },
   async getSetting<T>(key: string) {
     if (!settings.has(key)) settings.set(key, readJson<T>(SETTING_KEY(key)));
