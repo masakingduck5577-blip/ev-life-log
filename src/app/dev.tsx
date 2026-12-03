@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Platform, View } from 'react-native';
+import { Platform, Share, View } from 'react-native';
 
 import { Button, Choice } from '@/components/button';
 import { DayCards } from '@/components/day-cards';
@@ -102,6 +102,17 @@ export default function DevSettingsScreen() {
         ))}
       </Section>
 
+      {__DEV__ ? (
+        <Section
+          title="記録を書き出す"
+          description="保存している位置の点と「記録が動いていた」印を JSON で共有します（開発用のビルドだけ）。新幹線や山手線に乗った本物の記録を、判定のテストデータにするためです。">
+          <InfoBox tone="warn" title="位置がそのまま入っています">
+            通った道と時刻が分かるので、チームの中だけで扱ってください。
+          </InfoBox>
+          <Button label="記録を書き出す" variant="secondary" onPress={() => void exportRecording(actions)} />
+        </Section>
+      ) : null}
+
       <Section title="見た目の確認：8日目のリングと「確認」のカード" description="テストデータは7日分なので、ここで見た目だけ確かめます。">
         <View style={{ alignItems: 'center' }}>
           <DayRing days={8} seenKey="dev-preview" size={180} />
@@ -123,4 +134,20 @@ export default function DevSettingsScreen() {
       </Section>
     </Screen>
   );
+}
+
+/** 記録を JSON で共有する（スマホは共有の画面、ブラウザはファイルを保存） */
+async function exportRecording(actions: ReturnType<typeof useRecordingActions>) {
+  const json = await actions.exportRecording();
+  const name = `evlifelog-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.json`;
+  if (Platform.OS === 'web') {
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(url);
+    return;
+  }
+  await Share.share({ title: name, message: json });
 }

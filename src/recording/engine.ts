@@ -520,6 +520,23 @@ class RecordingEngine {
     this.saveTestClock(true);
   }
 
+  /**
+   * 記録を書き出す（開発用）。保存している位置の点と「記録が動いていた」印を JSON にする。
+   * points は assets/test のテストデータと同じ形なので、そのままテストデータにできる。
+   */
+  async exportRecording(): Promise<string> {
+    const dataset = this.dataset;
+    return JSON.stringify({
+      app: 'EV Life Log',
+      exportedAt: new Date().toISOString(),
+      dataset,
+      startedAt: this.snapshot.startedAt,
+      stoppedAt: this.snapshot.stoppedAt,
+      alive: await this.store.getAliveMarks(dataset),
+      points: await this.store.getPoints(dataset),
+    });
+  }
+
   /** テストデータの○日目（1〜7）の朝6時へ */
   async jumpToDay(day: number) {
     const { startedAt } = this.snapshot;
