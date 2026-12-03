@@ -370,8 +370,8 @@ function build(data) {
     if (t.service === 'yard' || t.service === 'siding' || t.service === 'spur') continue;
     const full = e.geometry.map((g) => [g.lat, g.lon]);
     const props = { k: t.railway, hs: t.highspeed === 'yes' ? 1 : 0, n: t.name ?? '' };
-    if (t.railway === 'tram' || t.railway === 'light_rail') {
-      // 道路の上を走る区間と、専用の線路の区間に分ける
+    if (t.railway === 'tram') {
+      // 道路の上を走る区間と、専用の線路の区間に分ける（tram だけ。light_rail は道路の上を走らないので分けない）
       const near = roadList.filter((r) => r.box[0] < Math.max(...full.map((c) => c[0])) + 0.01 && r.box[2] > Math.min(...full.map((c) => c[0])) - 0.01);
       for (const [piece, on] of splitByRoad(full, near)) {
         if (on) onStreetM += lengthM(piece);

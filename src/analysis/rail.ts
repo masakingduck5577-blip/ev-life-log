@@ -131,7 +131,7 @@ function tileAt(p: LatLng): LoadedTile | null {
 export function nearestRail(p: LatLng): RailHit | null {
   const tile = tileAt(p);
   const hit = tile ? nearest(tile.rails, p) : null;
-  return hit ? { distanceM: hit.d, kind: hit.line.k, onStreet: hit.line.st, highspeed: hit.line.hs, name: hit.line.n } : null;
+  return hit ? { distanceM: hit.d, kind: hit.line.k, onStreet: hit.line.st && hit.line.k === 'tram', highspeed: hit.line.hs, name: hit.line.n } : null;
 }
 
 /** いちばん近い高速道路までの距離（m）。近くになければ Infinity */

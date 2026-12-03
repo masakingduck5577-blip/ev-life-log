@@ -2,17 +2,31 @@
  * 位置の点の列から「運転」と「止まっていた場所」を見つける。
  * スマホとブラウザで同じコードを使う。計算はスマホの中だけで行う。
  *
- * 決まり（iPhone では移動の種類が取れないので、速さと時間で見分ける）
- * - 時速15km以上の点から始まり、時速15km以上の点が15分来なくなるまでを1回の運転とする。
- *   途中で止まっていた時間（信号・渋滞・短い用事）も、その運転に含める
+ * 決まり（iPhone では移動の種類が取れないので、速さ・時間・線路との重なりで見分ける。値は下の定数）
+ * 運転の1回
+ * - 時速15km以上の点から始まる（直前の時速8km以上の点までさかのぼる）
+ * - 15分間、半径150mの中から出なかったら終わる。遅くても動いていれば続ける（渋滞で切らない）。
+ *   終わりは最後に動いた点（そのあと歩きの速さの点だけなら、最後に時速8km以上だった点）
  * - 運転の中で同じ場所に5分以上いたところを「止まって待っていた時間」として数える
- * - 車ではない移動（運転が終わったあと、記録した点の列で判断する）。順番は 電車・新幹線・LRT → 自転車など
- *   電車：線路から30m以内の点が2km以上続いた区間を、電車として運転から切り出す（残りは車として残す）。
- *         区間の始まりと終わりがどちらも駅から200m以内なら、電車の判断を確かなものとする
- *   新幹線：時速150km以上が30秒以上続いた区間は電車（線路の上の区間ごと切り出す）
- *   LRT：線路が道路の上を走る区間では、時速50km以上が30秒以上続いていれば車とする
- *   自転車など：時速35km以上が30秒以上続かなかった運転は、車ではないとする
- * - 車ではないと判断した移動は計算に入れず、理由を出す。本人が「車だった」に直せる
+ *
+ * 車ではない移動（運転が終わったあと、記録した点の列で判断する）。順番は 電車・新幹線・LRT → 自転車など
+ * - 線路の上：線路から30m以内（誤差の大きい点は誤差×1.5、最大60m）。高速道路のほうが5m以上近い点は数えない。
+ *   線路から外れた所が500mまでなら続いているとみなし、800m以上続いた区間を電車の候補にする
+ * - 候補が電車になるのは、次のどれか
+ *   新幹線：時速150km以上が30秒以上。または新幹線の線路の上で時速90km以上が30秒以上（東京〜大宮など）
+ *   各駅に止まる電車：2km以上で、駅（150m以内）に2回以上止まり、止まった所の75%以上が駅
+ *   快速・特急：5km以上・8割以上が線路の上で、時速85km以上が60秒以上、または止まる間隔の平均が4km以上
+ *   1駅だけ（2km未満）：運転全体も3km未満、8割以上が線路の上、乗った所・降りた所が駅、駅以外で止まらない
+ *   地下鉄：止まり方や速さでは決めない。点の間が300m以上飛んだ所が長さの半分以上で、点の7割以上が駅の近く
+ *   （地下では位置が取れない。位置が途切れずに取れていれば、上の道路を走る車）
+ * - LRT：路面電車の線路の道路の上の区間で、時速50km以上が30秒以上続いていれば車
+ * - 電車の前後の残りは、線路に沿っていれば電車に含める。線路から離れていても、3km未満で、
+ *   電車との間で乗り換えていなければ（2分以上止まる・1分以上歩く）電車に含める（駅まで車で来た所は車のまま）
+ * - 線路から60m以内が7割以上で、駅に3回以上止まり、止まった所の75%以上が駅の区間も電車（GPS がずれる都心）
+ * - 速さが「続いた」とみなすのは、点のすき間が15秒以内のときだけ
+ * 自転車など：時速35km以上が30秒以上続かなかった区間は、車ではない
+ *
+ * 車ではないと判断した移動は計算に入れず、理由を出す。本人が「車だった」に直せる
  */
 
 import type { LocationPoint } from '@/location/source';
@@ -27,7 +41,7 @@ export const DRIVE_SPEED = 15 / 3.6;
 const MOVING_SPEED = 8 / 3.6;
 /** 始まりをさかのぼるときに、点のすき間がこれ以上なら止める（前の移動とつなげないため） */
 const BACKTRACK_GAP_MS = 5 * 60 * 1000;
-/** 時速15km以上の点がこの時間来なければ運転を区切る（信号・渋滞・短い用事では区切らないため） */
+/** この時間、同じ場所（STAY_RADIUS_M の中）から出なければ運転を区切る（信号・渋滞・短い用事では区切らないため） */
 export const TRIP_GAP_MS = 15 * 60 * 1000;
 /** 運転の中で、同じ場所にこの時間以上いたら「止まって待っていた」とする（信号待ちより長い） */
 const WAIT_MIN_MS = 5 * 60 * 1000;
@@ -43,20 +57,53 @@ const CAR_PROOF_SPEED = 35 / 3.6;
 const SUSTAIN_MS = 30 * 1000;
 /** 線路の上とみなす距離（m）。GPS のぶれ（10〜20m）と、複線の幅を含む */
 const ON_RAIL_M = 30;
-/** 線路の上がこの距離以上続いたら電車（m）。踏切や、線路沿いの道を少し走っただけを除くため */
+/** 各駅に止まる電車とみなす最短の長さ（m）。これより短いのは「1駅だけ」の決まりで見る */
 const RAIL_RUN_M = 2000;
 /** 線路から外れた点がこの距離までなら、線路の上が続いているとみなす（m）。トンネルや駅で位置がぶれるため */
-const RAIL_GAP_M = 200;
+const RAIL_GAP_M = 500;
 /** 駅で乗り降りしたとみなす距離（m）。駅の建物とホームの広さ */
 const STATION_M = 200;
 /** 新幹線：時速150km以上（車では出ない速さ） */
 const SHINKANSEN_SPEED = 150 / 3.6;
 /** LRT の道路の上の区間で、車とみなす速さ：時速50km以上（道路の上の LRT は時速40kmまで） */
 const LRT_CAR_SPEED = 50 / 3.6;
-/** 高速道路から30m以内の点は、線路の近くでも線路の上と数えない（高速道路と線路が並んで走る所で、車を電車にしないため） */
-const MOTORWAY_M = 30;
 /** 電車の区間どうしが、これより短い間で続いていれば1つにまとめる（トンネルなどで線路から外れた所） */
 const MERGE_GAP_MS = 3 * 60 * 1000;
+
+/** 速さが続いたとみなす点のすき間の上限（点が来ない間に速かったとはみなさない） */
+const MAX_SUSTAIN_GAP_MS = 15 * 1000;
+/** 誤差が大きい点を線路の上とみなす最大の距離（m） */
+const LOOSE_RAIL_M = 60;
+/** 高速道路のほうがこれ以上近いときだけ、線路の上と数えない（m） */
+const MOTORWAY_MARGIN_M = 5;
+/** 電車の前後の、これより短い残りは電車に含める（m） */
+const LEFTOVER_M = 3000;
+/** 線路の上の区間の候補にする最短の長さ（m）。2km未満は「止まった所がすべて駅」のときだけ電車 */
+const CAND_RUN_M = 800;
+/** 新幹線の線路の上で、新幹線とみなす速さ：時速90km以上（側道を走る車では出ない） */
+const HS_LINE_SPEED = 90 / 3.6;
+/** 駅を通過する電車：線路の上がこの長さ以上続く（m） */
+const EXPRESS_RUN_M = 5000;
+/** 駅を通過する電車：時速85km以上が60秒以上（線路沿いの一般道の車では出ない） */
+const EXPRESS_SPEED = 85 / 3.6;
+const EXPRESS_SUSTAIN_MS = 60 * 1000;
+/** 駅を通過する電車：止まる間隔の平均がこれ以上（m）。一般道の車は信号で1km前後ごとに止まる */
+const EXPRESS_STOP_SPACING_M = 4000;
+/** 乗り換えとみなす：2分以上止まる、1分以上歩く */
+const TRANSFER_STOP_MS = 2 * 60 * 1000;
+const TRANSFER_WALK_MS = 60 * 1000;
+/** 乗り換えを探すとき、電車の区間の端から何点ぶん見るか（数分ぶん） */
+const TRANSFER_LOOK_POINTS = 40;
+/** 2km未満の電車：乗った所・降りた所が駅から何m以内か */
+const SHORT_STATION_M = 150;
+/** 2km未満の電車とみなすのは、移動全体もこの長さ未満のとき（m）。長い車の移動の一部を電車にしないため */
+const SHORT_RANGE_M = 3000;
+/** 各駅に止まる電車：止まった所のうち駅の割合。都心は駅が多く、車がたまたま駅の近くで止まることもあるので高めにする */
+const LOCAL_STATION_SHARE = 0.75;
+/** 地下鉄：点の間がこれ以上飛んでいれば、地下で位置が取れなかった所とみなす（m）。車は5秒ごとに数十m */
+const SUBWAY_JUMP_M = 300;
+/** 同じ場所とみなす広さ（m）。この中に15分いたら運転を終える */
+const STAY_RADIUS_M = 150;
 
 /** 家の推定で「動いている点」を除くための速さ（m/s） */
 export const CAR_MIN_SPEED = DRIVE_SPEED;
@@ -121,6 +168,7 @@ export function findDriveRanges(track: Track): [number, number][] {
   const { ms, sp } = track;
   const ranges: [number, number][] = [];
   let i = 0;
+  let prevEnd = -1;
   while (i < ms.length) {
     // 時速15km以上の点から始める
     if (sp[i] < DRIVE_SPEED) {
@@ -129,16 +177,25 @@ export function findDriveRanges(track: Track): [number, number][] {
     }
     // 始まりは、その直前の動き出し（時速8km以上）までさかのぼる
     let s = i;
-    while (s > 0 && sp[s - 1] >= MOVING_SPEED && ms[s] - ms[s - 1] < BACKTRACK_GAP_MS) s--;
-    // 終わり：時速15km以上の点が15分来なかったところ。終わりの地点・時刻は最後の時速15km以上の点
-    let lastFast = i;
+    while (s > prevEnd + 1 && sp[s - 1] >= MOVING_SPEED && ms[s] - ms[s - 1] < BACKTRACK_GAP_MS) s--;
+    // 終わり：15分間、半径150m以内から出なかったところ（遅くても動いていれば続ける＝渋滞で切らない）。
+    // 終わりの地点・時刻は、最後に動いた点
+    let lastMove = i;
+    let anchor = i;
     let j = i + 1;
     for (; j < ms.length; j++) {
-      if (ms[j] - ms[lastFast] >= TRIP_GAP_MS) break;
-      if (sp[j] >= DRIVE_SPEED) lastFast = j;
+      if (ms[j] - ms[lastMove] >= TRIP_GAP_MS) break;
+      if (distanceM(track.points[anchor], track.points[j]) > STAY_RADIUS_M) {
+        anchor = j;
+        lastMove = j;
+      }
     }
-    ranges.push([s, lastFast]);
-    i = lastFast + 1;
+    // 最後に動いた点のあと、歩きの速さの点だけなら、運転の終わりを最後に速かった点まで戻す
+    let end = lastMove;
+    while (end > i && sp[end] < MOVING_SPEED) end--;
+    ranges.push([s, end]);
+    prevEnd = Math.max(end, lastMove);
+    i = prevEnd + 1;
   }
   return ranges;
 }
@@ -222,13 +279,13 @@ type Piece = { s: number; e: number; kind: TripKind; reason: string | null };
 
 /** 1回の運転を、電車の区間と車（または車ではない）の区間に分ける。順番は 新幹線・電車・LRT → 自転車など */
 export function classifyRange(track: Track, s: number, e: number): Piece[] {
-  // 電車・新幹線・LRT：線路の上が2km以上続いた区間と、時速150km以上が続いた区間を切り出す。
+  // 電車・新幹線・LRT：線路の上が800m以上続いた区間と、時速150km以上が続いた区間を候補にする。
   // 重なる区間や、すぐ続く区間は1つにまとめてから判断する（LRT の道路の上で速く走っていれば車）
   const candidates = findRailRanges(track, s, e);
   const fast = shinkansenRange(track, s, e);
   if (fast) candidates.push(fast);
   const trains = mergeRanges(track, candidates)
-    .map(([a, b]) => judgeRailRange(track, a, b))
+    .map(([a, b]) => judgeRailRange(track, a, b, lengthM(track, s, e)))
     .filter((r): r is RailRun => r != null);
 
   const pieces: Piece[] = [];
@@ -239,7 +296,55 @@ export function classifyRange(track: Track, s: number, e: number): Piece[] {
     cursor = run.e + 1;
   }
   if (cursor <= e) pieces.push(...carOrOther(track, cursor, e));
-  return pieces;
+  // 電車の前後の残り（駅に近づく・離れる所で線路から少し外れた点）は、電車に含める。
+  // ただし、電車との間で乗り換えた（2分以上止まった・1分以上歩いた）残りは、別の移動（駅まで車で来た など）として残す
+  for (let i = 0; i < pieces.length; i++) {
+    const p = pieces[i];
+    if (p.kind === 'train') continue;
+    const prevTrain = pieces[i - 1]?.kind === 'train' ? pieces[i - 1] : null;
+    const nextTrain = pieces[i + 1]?.kind === 'train' ? pieces[i + 1] : null;
+    if (!prevTrain && !nextTrain) continue;
+    const len = lengthM(track, p.s, p.e);
+    const near = track.points.slice(p.s, p.e + 1).filter((q) => railHit(q, true)).length;
+    // 線路に沿っている残りは電車（電車との間で1分以上歩いていれば、乗り換えなので別の移動）
+    const walkedPrev = prevTrain != null && hasTransfer(track, Math.max(prevTrain.s, prevTrain.e - TRANSFER_LOOK_POINTS), p.s + 6, true);
+    const walkedNext = nextTrain != null && hasTransfer(track, p.e - 6, Math.min(nextTrain.e, nextTrain.s + TRANSFER_LOOK_POINTS), true);
+    if (near >= (p.e - p.s + 1) * 0.6 && !walkedPrev && !walkedNext) {
+      p.kind = 'train';
+      p.reason = (prevTrain ?? nextTrain)!.reason;
+      continue;
+    }
+    // 線路から離れた残りは、短くて、電車との間で乗り換えていない（2分以上止まる・1分以上歩く）ときだけ電車に含める。
+    // 電車の区間の始まり・終わりには、駅まで来た車の最後の数百mが入ることがあるので、電車の側も数分ぶん見る
+    const transfer =
+      (prevTrain != null && hasTransfer(track, Math.max(prevTrain.s, prevTrain.e - TRANSFER_LOOK_POINTS), p.s + 6)) ||
+      (nextTrain != null && hasTransfer(track, p.e - 6, Math.min(nextTrain.e, nextTrain.s + TRANSFER_LOOK_POINTS)));
+    if (!transfer && len < LEFTOVER_M) {
+      p.kind = 'train';
+      p.reason = (prevTrain ?? nextTrain)!.reason;
+    }
+  }
+  // 続いた電車の区間をまとめる
+  const merged: Piece[] = [];
+  for (const p of pieces) {
+    const last = merged[merged.length - 1];
+    if (last && last.kind === 'train' && p.kind === 'train') last.e = p.e;
+    else merged.push({ ...p });
+  }
+  // 線路から60m以内が多く、駅に3回以上止まった区間は電車（GPS が大きくずれる都心の電車）。
+  // ただし地下鉄の線路が多い区間は除く（位置が途切れずに取れていれば、上の道路を走る車）
+  return merged.map((p) => {
+    if (p.kind === 'train') return p;
+    const n = p.e - p.s + 1;
+    const hits = track.points.slice(p.s, p.e + 1).map((q) => railHit(q, true)).filter((h) => h != null);
+    const near = hits.length;
+    const subway = hits.filter((h) => h.kind === 'subway').length > near / 2;
+    const ev = stopEvidence(track, p.s, p.e);
+    if (!subway && near >= n * 0.7 && ev.atStation >= 3 && ev.atStation >= ev.stops * LOCAL_STATION_SHARE) {
+      return { ...p, kind: 'train' as TripKind, reason: '電車と判断しました（線路の近くを通り、駅で止まっていました）' };
+    }
+    return p;
+  });
 }
 
 /** 自転車など：時速35km以上が30秒以上続かなかった区間は、車ではない */
@@ -250,10 +355,68 @@ function carOrOther(track: Track, s: number, e: number): Piece[] {
 
 type RailRun = { s: number; e: number; reason: string };
 
-/** 点が線路の上か（線路から30m以内で、高速道路から30mより離れている） */
-function railHit(p: LocationPoint) {
+/** 点が線路の上か。誤差の大きい点ほど広く見る（30〜60m）。高速道路のほうが近いときだけ外す */
+function railHit(p: LocationPoint, loose = false) {
   const hit = nearestRail(p);
-  return hit != null && hit.distanceM <= ON_RAIL_M && motorwayDistanceM(p) > MOTORWAY_M ? hit : null;
+  if (!hit) return null;
+  const acc = p.accuracy > 0 ? p.accuracy : 0;
+  const limit = loose ? LOOSE_RAIL_M : Math.min(LOOSE_RAIL_M, Math.max(ON_RAIL_M, acc * 1.5));
+  if (hit.distanceM > limit) return null;
+  return motorwayDistanceM(p) + MOTORWAY_MARGIN_M < hit.distanceM ? null : hit;
+}
+
+/** 点の番号 a〜b の間で乗り換えたか：2分以上止まった（点が来ない・ほとんど動かない）、または1分以上歩いた */
+function hasTransfer(track: Track, a: number, b: number, walkOnly = false): boolean {
+  const { points, ms, sp } = track;
+  a = Math.max(0, a);
+  b = Math.min(points.length - 1, b);
+  let walk = 0;
+  for (let k = a + 1; k <= b; k++) {
+    const dt = ms[k] - ms[k - 1];
+    if (!walkOnly && dt >= TRANSFER_STOP_MS && distanceM(points[k - 1], points[k]) < 200) return true;
+    if (sp[k] >= 0.4 && sp[k] < 2.5 && dt < 60000) {
+      walk += dt;
+      if (walk >= TRANSFER_WALK_MS) return true;
+    } else if (sp[k] >= 2.5) {
+      walk = 0;
+    }
+  }
+  // ほとんど動かずに2分以上
+  if (walkOnly) return false;
+  for (let k = a; k <= b; k++) {
+    let j = k;
+    while (j + 1 <= b && distanceM(points[k], points[j + 1]) < 50) j++;
+    if (ms[j] - ms[k] >= TRANSFER_STOP_MS) return true;
+  }
+  return false;
+}
+
+/** いちばん近い駅または停留場までの距離（m）。近くになければ Infinity */
+function stationDistanceM(p: LocationPoint): number {
+  return Math.min(nearestStation(p, 'rail')?.distanceM ?? Infinity, nearestStation(p, 'tram')?.distanceM ?? Infinity);
+}
+
+/** 止まった所の数と、そのうち駅（150m以内・線路の上）だった数。区間の前後1点も見る */
+function stopEvidence(track: Track, s: number, e: number): { stops: number; atStation: number } {
+  const { points, ms, sp } = track;
+  const a = Math.max(0, s - 1);
+  const b = Math.min(points.length - 1, e + 1);
+  let stops = 0;
+  let atStation = 0;
+  let k = a;
+  while (k <= b) {
+    let j = k;
+    while (j + 1 <= b && sp[j + 1] < 1.5 && distanceM(points[k], points[j + 1]) < 100) j++;
+    let dur = ms[j] - ms[k];
+    if (j + 1 <= b && distanceM(points[j], points[j + 1]) < 120) dur += ms[j + 1] - ms[j] > 8000 ? ms[j + 1] - ms[j] : 0;
+    if (dur >= 12000 && dur <= 240000) {
+      stops++;
+      const st = stationDistanceM(points[j]);
+      if (st <= 150) atStation++;
+    }
+    k = j + 1;
+  }
+  return { stops, atStation };
 }
 
 function lengthM(track: Track, s: number, e: number): number {
@@ -262,7 +425,7 @@ function lengthM(track: Track, s: number, e: number): number {
   return length;
 }
 
-/** 線路から30m以内の点が2km以上続いた区間（点の番号の範囲） */
+/** 線路の上の点が800m以上続いた区間（点の番号の範囲）。線路から外れた所が500mまでなら続いているとみなす */
 function findRailRanges(track: Track, s: number, e: number): [number, number][] {
   const { points } = track;
   const onRail = points.slice(s, e + 1).map((p) => railHit(p) != null);
@@ -286,7 +449,7 @@ function findRailRanges(track: Track, s: number, e: number): [number, number][] 
         if (off > RAIL_GAP_M) break;
       }
     }
-    if (lengthM(track, start, last) >= RAIL_RUN_M) ranges.push([start, last]);
+    if (lengthM(track, start, last) >= CAND_RUN_M) ranges.push([start, last]);
     k = last + 1;
   }
   return ranges;
@@ -308,16 +471,50 @@ function mergeRanges(track: Track, ranges: [number, number][]): [number, number]
 }
 
 /** 線路の上の区間が電車か（LRT の道路の上の区間で速く走っていれば車）。電車なら理由をつけて返す */
-function judgeRailRange(track: Track, s: number, e: number): RailRun | null {
-  const near = track.points.slice(s, e + 1).map(railHit).filter((h) => h != null);
+function judgeRailRange(track: Track, s: number, e: number, rangeLen = Infinity): RailRun | null {
+  const near = track.points.slice(s, e + 1).map((q) => railHit(q)).filter((h) => h != null);
   const majority = (f: (h: (typeof near)[number]) => boolean) => near.filter(f).length > near.length / 2;
   const onStreet = majority((h) => h.onStreet);
   const tram = majority((h) => h.kind === 'tram' || h.kind === 'light_rail');
   const shinkansen = sustained(track, s, e, SHINKANSEN_SPEED, SUSTAIN_MS);
   // LRT：道路の上の区間で、時速50km以上が30秒以上続いていれば車（道路の上の LRT は時速40kmまで）
   if (!shinkansen && onStreet && sustained(track, s, e, LRT_CAR_SPEED, SUSTAIN_MS)) return null;
-  const what = shinkansen ? '新幹線' : tram ? 'LRT' : '電車';
-  const km = (lengthM(track, s, e) / 1000).toFixed(1);
+  const len = lengthM(track, s, e);
+  const pts = track.points.slice(s, e + 1);
+  const strictRatio = pts.filter((q) => railHit(q)).length / pts.length;
+  const highspeedLine = majority((h) => h.highspeed);
+  // 新幹線の線路の上で、時速90km以上が30秒以上（東京〜大宮のように150kmを出さない区間。側道の車は90kmを出さない）
+  const shinkansenLine = highspeedLine && sustained(track, s, e, HS_LINE_SPEED, SUSTAIN_MS);
+  let ok = shinkansen || shinkansenLine;
+  if (!ok) {
+    const ev = stopEvidence(track, s, e);
+    const subway = majority((h) => h.kind === 'subway');
+    const nearSt = pts.filter((q) => { const st = nearestStation(q, 'rail'); return st != null && st.distanceM <= 200; }).length;
+    // 地下鉄：位置が駅の近くでしか取れていない（地下鉄の上の道路の車は、位置が途切れずに取れる）。
+    // 点の間が300m以上飛んでいる所が長さの半分以上あり、取れた点の7割以上が駅から200m以内
+    let jumpM = 0;
+    for (let k = s + 1; k <= e; k++) {
+      const d = distanceM(track.points[k - 1], track.points[k]);
+      if (d >= SUBWAY_JUMP_M) jumpM += d;
+    }
+    const sparseAtStations = subway && jumpM >= len * 0.5 && nearSt >= pts.length * 0.7;
+    // 各駅に止まる電車：止まった所の75%以上が駅で、駅に2回以上（電車は駅でしか止まらない。車は信号で止まる）
+    const local = len >= RAIL_RUN_M && ev.atStation >= 2 && ev.atStation >= ev.stops * LOCAL_STATION_SHARE;
+    // 駅を通過する電車（快速・特急）：線路の上がほぼ続き、道路の車では出ない速さ、または止まる間隔が長い
+    const longOnRail = len >= EXPRESS_RUN_M && strictRatio >= 0.8;
+    const expressFast = longOnRail && sustained(track, s, e, EXPRESS_SPEED, EXPRESS_SUSTAIN_MS);
+    const expressSparse = longOnRail && ev.atStation >= 1 && len / Math.max(1, ev.stops) >= EXPRESS_STOP_SPACING_M;
+    // 2km未満の電車：線路の上がほぼ続き、始まりと終わりがどちらも駅（150m以内）で、途中で駅以外に止まっていない
+    const atSt = (q: LocationPoint) => stationDistanceM(q) <= SHORT_STATION_M;
+    const short =
+      len < RAIL_RUN_M && rangeLen < SHORT_RANGE_M && strictRatio >= 0.8 && atSt(pts[0]) && atSt(pts[pts.length - 1]) && ev.stops === ev.atStation;
+    // 地下鉄の線路では、止まり方や速さでは決めない（都心は駅が多く、信号で止まった所も駅の近くになるため）。
+    // 地下では位置が取れないので、位置が途切れずに取れていれば、上の道路を走る車とみなす
+    ok = sparseAtStations || (!subway && (local || expressFast || expressSparse || short));
+  }
+  if (!ok) return null;
+  const what = shinkansen || shinkansenLine ? '新幹線' : tram ? 'LRT' : '電車';
+  const km = (len / 1000).toFixed(1);
   const from = nearestStation(track.points[s], tram ? 'tram' : 'rail');
   const to = nearestStation(track.points[e], tram ? 'tram' : 'rail');
   const sure = from != null && to != null && from.distanceM <= STATION_M && to.distanceM <= STATION_M;
@@ -345,8 +542,9 @@ function shinkansenRange(track: Track, s: number, e: number): [number, number] |
 export function sustained(track: Track, s: number, e: number, speed: number, ms: number): boolean {
   let runStart = -1;
   for (let k = s; k <= e; k++) {
+    const contiguous = k > s && track.ms[k] - track.ms[k - 1] <= MAX_SUSTAIN_GAP_MS;
     if (track.sp[k] >= speed) {
-      if (runStart < 0) runStart = k;
+      if (runStart < 0 || !contiguous) runStart = k;
       if (track.ms[k] - track.ms[runStart] >= ms) return true;
     } else {
       runStart = -1;
@@ -400,21 +598,72 @@ export function detectStops(points: LocationPoint[], trips: Trip[], home: LatLng
   return stops;
 }
 
+export type HomeCandidate = LatLng & {
+  /** 夜にいた日数 */
+  nights: number;
+  /** 止まっていた時間の合計（分）。夜以外の候補で使う */
+  minutes?: number;
+};
+
+/** 家の候補どうしは、これより離れている */
+const HOME_APART_M = 300;
+
 /**
- * 家の推定：夜（20時〜翌7時）に止まっていた点がいちばん多い場所（約100m四方）。
+ * 家の候補：夜（20時〜翌7時）に止まっていた点が多い場所から順に、最大 max か所。
+ * 約100m四方のます目で数え、いちばん多います目から300m以内の点をまとめて1か所にする。
  */
-export function estimateHome(points: LocationPoint[]): LatLng | null {
-  const cells = new Map<string, LocationPoint[]>();
+export function estimateHomeCandidates(points: LocationPoint[], max = 3): HomeCandidate[] {
+  let rest: { p: LocationPoint; night: number }[] = [];
   for (const p of points) {
     if (p.activity === 'walking' || p.speed >= CAR_MIN_SPEED) continue;
-    const hour = new Date(Date.parse(p.t) + 9 * 3600000).getUTCHours();
+    const jst = Date.parse(p.t) + 9 * 3600000;
+    const hour = new Date(jst).getUTCHours();
     if (hour >= 7 && hour < 20) continue;
-    const key = `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`;
-    const list = cells.get(key) ?? [];
-    list.push(p);
-    cells.set(key, list);
+    // 0〜7時は前の日の夜として数える
+    rest.push({ p, night: Math.floor((jst - 7 * 3600000) / 86400000) });
   }
-  let best: LocationPoint[] | null = null;
-  for (const list of cells.values()) if (!best || list.length > best.length) best = list;
-  return best && best.length >= 3 ? center(best) : null;
+  const out: HomeCandidate[] = [];
+  while (out.length < max && rest.length >= 3) {
+    const cells = new Map<string, LocationPoint[]>();
+    for (const { p } of rest) {
+      const key = `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`;
+      const list = cells.get(key) ?? [];
+      list.push(p);
+      cells.set(key, list);
+    }
+    let best: LocationPoint[] = [];
+    for (const list of cells.values()) if (list.length > best.length) best = list;
+    if (best.length < 3) break;
+    const c = center(best);
+    const near = rest.filter((r) => distanceM(r.p, c) < HOME_APART_M);
+    out.push({ ...center(near.map((r) => r.p)), nights: new Set(near.map((r) => r.night)).size });
+    rest = rest.filter((r) => distanceM(r.p, c) >= HOME_APART_M);
+  }
+  return out;
+}
+
+/**
+ * 夜以外に長く止まっていた場所を、家の候補に足す（夜の候補が少なく、家が違うときに選べるように）。
+ * 止まっていた時間の合計が長い順。今の候補から300m以内の場所は足さない。
+ */
+export function addStopCandidates(candidates: HomeCandidate[], stops: Stop[], max = 4): HomeCandidate[] {
+  const places: { at: LatLng; minutes: number }[] = [];
+  for (const s of stops) {
+    const near = places.find((p) => distanceM(p.at, s.place) < HOME_APART_M);
+    if (near) near.minutes += s.durationMin;
+    else places.push({ at: s.place, minutes: s.durationMin });
+  }
+  const out = [...candidates];
+  for (const p of places.sort((a, b) => b.minutes - a.minutes)) {
+    if (out.length >= max) break;
+    if (p.minutes < 30 || out.some((c) => distanceM(c, p.at) < HOME_APART_M)) continue;
+    out.push({ lat: p.at.lat, lng: p.at.lng, nights: 0, minutes: p.minutes });
+  }
+  return out;
+}
+
+/** 家の推定：候補のうち、夜に止まっていた点がいちばん多い場所 */
+export function estimateHome(points: LocationPoint[]): LatLng | null {
+  const [best] = estimateHomeCandidates(points, 1);
+  return best ? { lat: best.lat, lng: best.lng } : null;
 }

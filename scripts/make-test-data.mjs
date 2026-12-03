@@ -75,7 +75,16 @@ function makePath(points) {
     const b = points[i];
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
   };
-  return { length, pos };
+  /** 点 q にいちばん近い道の上の位置（m）と、そこまでの距離（m） */
+  const at = (q) => {
+    let best = { s: 0, d: Infinity };
+    for (let s = 0; s <= length; s += 10) {
+      const d = dist(pos(s), q);
+      if (d < best.d) best = { s, d };
+    }
+    return best;
+  };
+  return { length, pos, at };
 }
 /** 誤差をのせる（accuracy の半分くらいの揺れ） */
 function jitter(p, accuracy) {
@@ -280,9 +289,10 @@ const MODES = {
   car: { cruise: [11, 16], accel: 1.5, brake: 2, stopEvery: 650, stopProb: 0.4, stopWait: [20, 70], every: 5, everyStopped: 15, acc: [5, 10], activity: 'automotive' },
   bus: { cruise: [9, 12], accel: 1, brake: 1.2, stopEvery: 450, stopProb: 0.85, stopWait: [15, 45], every: 5, everyStopped: 15, acc: [6, 12], activity: 'automotive' },
   carFast: { cruise: [20, 23], accel: 1.2, brake: 2, stopEvery: 4000, stopProb: 0.15, stopWait: [20, 60], every: 5, everyStopped: 15, acc: [5, 10], activity: 'automotive' },
-  train: { cruise: [22, 27], accel: 0.7, brake: 0.8, stopEvery: Infinity, stopProb: 0, stopWait: [0, 0], every: 5, everyStopped: 15, acc: [8, 20], activity: 'automotive' },
-  // LRT：道路の上は時速40kmまで。停留場ごとに止まる
-  lrt: { cruise: [10, 11], accel: 0.9, brake: 1, stopEvery: 900, stopProb: 0.95, stopWait: [20, 40], every: 5, everyStopped: 15, acc: [6, 14], activity: 'automotive' },
+  // 電車：道のそばの駅ごとに止まる（OSM の駅の位置）
+  train: { cruise: [22, 27], accel: 0.7, brake: 0.8, stopEvery: Infinity, stopProb: 0, stopAt: 'station', stopWait: [20, 40], every: 5, everyStopped: 15, acc: [8, 20], activity: 'automotive' },
+  // LRT：道路の上は時速40kmまで。停留場ごとに止まる（OSM の停留場の位置）
+  lrt: { cruise: [10, 11], accel: 0.9, brake: 1, stopEvery: Infinity, stopProb: 0, stopAt: 'tram_stop', stopWait: [20, 40], every: 5, everyStopped: 15, acc: [6, 14], activity: 'automotive' },
   // 新幹線：時速230〜260km
   shinkansen: { cruise: [64, 72], accel: 0.6, brake: 0.8, stopEvery: Infinity, stopProb: 0, stopWait: [0, 0], every: 5, everyStopped: 15, acc: [8, 20], activity: 'automotive' },
 };
@@ -291,8 +301,16 @@ const MODES = {
 function ride(mode, path, startMs) {
   const m = MODES[mode];
   const p = makePath(path);
-  // 止まる場所（信号・バス停）と終点
+  // 止まる場所（信号・バス停、または道のそばの駅・停留場）と終点
   const stops = [];
+  if (m.stopAt) {
+    for (const st of RAIL_DATA.stations) {
+      if (st.t !== m.stopAt) continue;
+      const { s, d } = p.at(st.p);
+      if (d < 40 && s > 100 && s < p.length - 100 && stops.every((x) => Math.abs(x - s) > 150)) stops.push(s);
+    }
+    stops.sort((a, b) => a - b);
+  }
   for (let s = m.stopEvery; s < p.length - 100; s += m.stopEvery * between(0.7, 1.3)) {
     if (rand() < m.stopProb) stops.push(s);
   }
