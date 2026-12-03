@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# OpenStreetMap から取り出した元のデータ（scripts/fetch-osm-geo.mjs）
+.cache/

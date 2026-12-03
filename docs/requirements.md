@@ -54,7 +54,7 @@
    - 高速道路から30m以内の点は、線路の近くでも線路の上と数えない（高速道路と線路が並んで走る所で、車を電車にしないため）。
    - 電車の区間どうしが重なるか、3分以内に続く場合は、1つにまとめてから判断する（トンネルなどで線路から外れるため）。
    - **見せ方**：車ではないと判断した移動は計算に入れず、1日の記録に理由（「電車と判断しました（線路の上を○km）」「車ではないと判断しました（最高 時速○km）」）を出す。本人が「車だった」に直せ、直した移動は計算に入れる。確かめてほしい移動として聞くことはしない。開発用の画面に、外した移動の一覧と理由を出す（バスでの確認用）。
-   - **データ**：栃木県内の線路（railway=rail・light_rail・tram、新幹線を含む）・駅（railway=station・tram_stop・halt）・高速道路（highway=motorway）を、OpenStreetMap（Overpass API）から取り出して `assets/geo/` に入れる（取り出し方は `scripts/fetch-osm-geo.mjs`）。© OpenStreetMap contributors、ODbL 1.0。出典は画面と README に書く。LRT の「道路の上」は、OSM の印では見分けられないため、道路の中心線から15m以内を通る部分とする。
+   - **データ**：全国の線路（railway=rail・light_rail・tram・subway・monorail・narrow_gauge、新幹線を含む）・駅（railway=station・tram_stop・halt）・高速道路（highway=motorway）を、OpenStreetMap（Geofabrik の日本全体のファイル）から取り出し、約50km四方の区画に分けて `assets/geo/tiles/` に入れる。アプリは点がある区画だけを使うときに読み込む（取り出し方は `scripts/extract-osm-geo.py` と `scripts/fetch-osm-geo.mjs`）。© OpenStreetMap contributors、ODbL 1.0。出典は画面と README に書く。LRT の「道路の上」は、OSM の印では見分けられないため、道路の中心線から15m以内を通る部分とする。
    - 点と線の距離は、地図を約1km四方のマス目に分け、点のまわりのマスにある線だけを調べる。
    - 夜に長くいる場所を「家」と推定し、本人に確認する。家に止めていた時間を記録する。
 3. **EVに置き換えて計算する**（Web版シミュレーターと同じ式を使う）

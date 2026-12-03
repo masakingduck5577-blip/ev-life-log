@@ -1,0 +1,11 @@
+{
+  "source": "OpenStreetMap（Geofabrik の日本全体のファイル）",
+  "attribution": "© OpenStreetMap contributors",
+  "license": "ODbL 1.0（https://opendatacommons.org/licenses/odbl/1-0/）",
+  "copyright": "https://www.openstreetmap.org/copyright",
+  "area": "日本全国（Geofabrik の日本全体のファイルから）",
+  "fetchedAt": "2026-11-30T21:26:17Z",
+  "tileDeg": 0.5,
+  "simplifyM": 8,
+  "tiles": 226
+}

@@ -16,7 +16,7 @@
  * - 家の点は、田畑の多いあたりに置いている。人の家に重なっていないか、地図で確かめてから使う。
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -88,9 +88,51 @@ function jitter(p, accuracy) {
 
 /* ---------- OSM の線路・高速道路の上をたどる ---------- */
 const GEO = join(ROOT, 'assets', 'geo');
-const RAIL_DATA = JSON.parse(readFileSync(join(GEO, 'tochigi-rail.json'), 'utf8'));
-const MOTORWAY_DATA = JSON.parse(readFileSync(join(GEO, 'tochigi-motorway.json'), 'utf8'));
-const pairsOf = (c) => Array.from({ length: c.length / 2 }, (_, i) => [c[2 * i], c[2 * i + 1]]);
+
+/** ポリライン形式（小数5桁）の文字列を、座標の並びにもどす（src/analysis/rail.ts と同じ） */
+function decodePolyline(str) {
+  const out = [];
+  let i = 0;
+  let lat = 0;
+  let lng = 0;
+  const next = () => {
+    let result = 0;
+    let shift = 0;
+    let b;
+    do {
+      b = str.charCodeAt(i++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    return result & 1 ? ~(result >> 1) : result >> 1;
+  };
+  while (i < str.length) {
+    lat += next();
+    lng += next();
+    out.push([lat / 1e5, lng / 1e5]);
+  }
+  return out;
+}
+
+/** テストデータの範囲（栃木県と周り）の区画を読み込む */
+function loadGeo(box = { minLat: 36.0, maxLat: 37.2, minLng: 139.3, maxLng: 140.3 }) {
+  const { tileDeg } = JSON.parse(readFileSync(join(GEO, 'meta.json'), 'utf8'));
+  const rails = [];
+  const motorways = [];
+  const stations = new Map();
+  for (const file of readdirSync(join(GEO, 'tiles'))) {
+    const [y, x] = file.replace('.json', '').split('_').map(Number);
+    if ((y + 1) * tileDeg < box.minLat || y * tileDeg > box.maxLat || (x + 1) * tileDeg < box.minLng || x * tileDeg > box.maxLng) continue;
+    const t = JSON.parse(readFileSync(join(GEO, 'tiles', file), 'utf8'));
+    for (const r of t.r) rails.push({ ...r, c: decodePolyline(r.c) });
+    for (const m of t.m) motorways.push({ ...m, c: decodePolyline(m.c) });
+    for (const st of t.s) stations.set(`${st.n}|${st.t}|${st.p}`, st);
+  }
+  return { rails, motorways, stations: [...stations.values()] };
+}
+const GEO_DATA = loadGeo();
+const RAIL_DATA = { rails: GEO_DATA.rails, stations: GEO_DATA.stations };
+const MOTORWAY_DATA = { motorways: GEO_DATA.motorways };
 
 /** 駅・停留場の位置（同じ名前がいくつかあれば最初のもの） */
 function station(name, type = 'station') {
@@ -114,7 +156,7 @@ function routeOn(lines, from, to) {
   };
   const segs = [];
   for (const line of lines) {
-    const c = pairsOf(line.c);
+    const c = line.c;
     for (let i = 1; i < c.length; i++) {
       add(c[i - 1], c[i]);
       segs.push([c[i - 1], c[i]]);

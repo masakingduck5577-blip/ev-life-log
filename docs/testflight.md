@@ -40,6 +40,14 @@ TestFlight の「外部テスト」を使います（相手を App Store Connect
 > すぐに結果の見え方を見たいときは、はじめの画面の「お試しで見る（架空の7日間）」を押してください。
 > 気づいたことは、TestFlight のスクリーンショットから送ってください。
 
+英語版（What to Test）
+> 1. Tap 「はじめる」 (Start) and allow location access ("Always") and notifications.
+> 2. Go out by car as usual. Trips are recorded even when the app is closed.
+> 3. On the record tab, check the distance driven, the number of trips, the "if it were an EV" result, and the battery level chart.
+> 4. On the daily record screen, check whether trips by train or bus are marked as "not a car". If a trip is wrong, you can change it to 「車だった」 (It was a car).
+> To see the results right away, tap 「お試しで見る（架空の7日間）」 (Try with 7 days of sample data) on the first screen.
+> Please send feedback with screenshots from TestFlight.
+
 ### 審査用のメモ（Review Notes）
 > This app records the user's car trips in the background and estimates the battery level and costs if the car were an EV.
 > - Background location ("Always") is required because trips must be recorded while the app is closed. Location data is processed and stored only on the device and is never sent to any server. There is no account.

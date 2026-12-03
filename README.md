@@ -5,8 +5,8 @@
 
 ## データの出典
 
-- 線路・駅・高速道路（電車・新幹線・LRT の判定）：© OpenStreetMap contributors、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。
-  取り出し方は `scripts/fetch-osm-geo.mjs`、説明は [assets/geo/README.md](assets/geo/README.md)。
+- 線路・駅・高速道路（全国。電車・新幹線・LRT の判定）：© OpenStreetMap contributors、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。
+  Geofabrik の日本全体のファイルから作る（`scripts/extract-osm-geo.py` → `scripts/fetch-osm-geo.mjs`）。説明は [assets/geo/README.md](assets/geo/README.md)。
 - 地図：[地理院タイル](https://maps.gsi.go.jp/development/ichiran.html)
 - 車・補助金・充電スポット：Web版シミュレーターと同じデータ（`scripts/import-simulator-data.mjs`）
 
