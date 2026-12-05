@@ -19,7 +19,7 @@ import { onNotificationOpened } from '@/lib/notifications';
 import { createDeviceSource, getLocationPermission, type LocationPoint, type LocationSource } from '@/location/source';
 import { getStore } from '@/storage/store';
 
-import { markAlive } from './alive-marks';
+import { markAlive, renewSession } from './alive-marks';
 import { DEVICE_DATASET, testDataset } from './datasets';
 import { startReminders, stopReminders } from './reminders';
 import { DEFAULT_SCENARIO, getScenario, type ScenarioId } from './scenarios';
@@ -251,8 +251,11 @@ class RecordingEngine {
     const { mode, startedAt, stoppedAt } = this.snapshot;
     if (mode !== 'device' || startedAt == null || stoppedAt != null) return;
     try {
-      if ((await getLocationPermission()) !== 'always') return;
-      if (this.source?.isRunning && !(await this.source.isRunning())) return;
+      // 位置の記録が動いていなければ印をつけない。起動の印も新しくして、動いていなかった間の日を数えないようにする
+      if ((await getLocationPermission()) !== 'always' || (this.source?.isRunning && !(await this.source.isRunning()))) {
+        renewSession();
+        return;
+      }
       await markAlive([Date.now()], source);
       await this.loadAliveMarks();
     } catch {
@@ -367,6 +370,7 @@ class RecordingEngine {
     }
   }
 
+  /** 記録を新しく始める（それまでの記録はない） */
   private async startDeviceRecording() {
     const startedAt = Date.now();
     await this.store.clearPoints(DEVICE_DATASET);
@@ -381,6 +385,25 @@ class RecordingEngine {
       pointCount: 0,
       lastPoint: null,
     });
+    await startReminders(startedAt);
+    try {
+      await this.source?.start();
+      await this.markIfRunning('start');
+    } catch (e) {
+      this.set({ error: String(e) });
+    }
+  }
+
+  /**
+   * 止めた記録を、続きから再開する。それまでの点と印は消さない。
+   * 止めていた間の日は数えない（起動の印を新しくするので、間の日をはさんで数えない）
+   */
+  async resumeDeviceRecording() {
+    const { mode, startedAt, stoppedAt } = this.snapshot;
+    if (mode !== 'device' || startedAt == null || stoppedAt == null) return;
+    renewSession();
+    await this.store.removeSetting(KEYS.deviceStoppedAt);
+    this.set({ stoppedAt: null, error: null });
     await startReminders(startedAt);
     try {
       await this.source?.start();
@@ -410,12 +433,12 @@ class RecordingEngine {
     await this.store.setSetting(KEYS.carType, carType);
     this.set({ onboarded: true, entered: true, carType });
     if (this.snapshot.mode === 'test') await this.play();
-    else if (this.snapshot.startedAt == null || this.snapshot.stoppedAt != null) {
-      await this.startDeviceRecording();
-    }
+    // 記録がなければ新しく始める。止めた記録があれば、消さずに続きから再開する
+    else if (this.snapshot.startedAt == null) await this.startDeviceRecording();
+    else if (this.snapshot.stoppedAt != null) await this.resumeDeviceRecording();
   }
 
-  /** はじめの画面からやり直す（記録も消す） */
+  /** はじめの画面からやり直す（記録も消す。開発用の画面からだけ） */
   async resetOnboarding() {
     await this.init();
     await this.store.setSetting(KEYS.onboarded, false);
@@ -442,6 +465,8 @@ class RecordingEngine {
     await stopReminders();
     const stoppedAt = Date.now();
     await this.store.setSetting(KEYS.deviceStoppedAt, stoppedAt);
+    // 止めていた間の日を、前後の印ではさんで数えないように
+    renewSession();
     this.set({ stoppedAt });
   }
 

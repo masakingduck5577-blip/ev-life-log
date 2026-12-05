@@ -16,7 +16,7 @@ const GROW_MS = 600;
 
 const EMPTY = '#E2E9F4';
 /** 最初の7日間（8日目からは内側に薄く残す） */
-const FADED = '#BCD0F2';
+const FADED = '#C3CCD9';
 
 type Props = {
   /** 数えた日数 */

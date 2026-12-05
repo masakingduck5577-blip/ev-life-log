@@ -22,7 +22,7 @@ const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
 /** グラフの中の文字（ブラウザでは画面の文字と同じゴシック体に） */
 const SVG_FONT = Platform.OS === 'web' ? '"Noto Sans JP", system-ui, sans-serif' : undefined;
-const FILL = '#DCE8FC';
+const FILL = '#E1E7F0';
 const FUTURE = '#EEF1F5';
 const GRID = Colors.line;
 

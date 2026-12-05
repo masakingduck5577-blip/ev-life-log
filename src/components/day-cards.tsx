@@ -1,6 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { dateKey, formatShortDate } from '@/lib/format';
@@ -11,83 +10,91 @@ import { ThemedText } from './themed-text';
 export type DayCard = {
   dayStart: number;
   km: number;
+  /** その日の電池の残りがいちばん減ったとき（%）。分からなければ null */
+  minSoc: number | null;
   today: boolean;
   needsCheck: boolean;
 };
 
-const CARD_W = 112;
-const GAP = Spacing.two;
+/** 一度に見せる日数（これより多いと、枠の中をスクロールして見る） */
+const VISIBLE_ROWS = 7;
+const ROW_H = 64;
 
 /**
- * 1日ごとのカード（横にスクロール）。日付（曜日）と走った距離だけ。
- * 今日のカードは枠を青くし、最初に見える位置に置く。確認が必要な日は「! 確認」。押すとその日の「1日の記録」。
+ * 毎日の記録（縦の一覧）。1日1行の横長の枠に、日付（曜日）・走った距離・電池の残りの最小（いちばん減ったとき）。
+ * 新しい日を上に並べ、最初は今日が見える。7日より多い分は枠の中をスクロールして見る。
+ * 確認が必要な日は「! 確認」。押すとその日の「1日の記録」。
  */
-export function DayCards({ days }: { days: DayCard[] }) {
-  const scroll = useRef<ScrollViewInstance>(null);
-  const [width, setWidth] = useState(0);
-  const todayIndex = days.findIndex((d) => d.today);
-  const target = todayIndex >= 0 ? todayIndex : days.length - 1;
-
-  // 今日（なければ最後の日）が右の端に見えるように送る
-  const scrollToToday = () => {
-    if (width <= 0 || target < 0) return;
-    const right = (target + 1) * (CARD_W + GAP);
-    scroll.current?.scrollTo({ x: Math.max(0, right - width), animated: false });
-  };
-  // 幅が分かったとき・日が増えたときにも送る
-  useEffect(scrollToToday, [width, target]);
-
+export function DayList({ days }: { days: DayCard[] }) {
+  const rows = [...days].reverse();
+  const list = rows.map((d) => <DayRow key={d.dayStart} day={d} />);
+  if (rows.length <= VISIBLE_ROWS) {
+    return (
+      <View role="list" style={styles.list}>
+        {list}
+      </View>
+    );
+  }
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <ScrollView
-        ref={scroll}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: GAP, paddingTop: Spacing.three, paddingBottom: Spacing.one }}
-        onContentSizeChange={scrollToToday}
-        role="list">
-        {days.map((d) => (
-          <Pressable
-            key={d.dayStart}
-            role="listitem"
-            aria-label={`${formatShortDate(d.dayStart)}、${d.km.toFixed(0)}km${d.today ? '、今日' : ''}${d.needsCheck ? '、確認が必要' : ''}`}
-            onPress={() => router.push({ pathname: '/day', params: { date: dateKey(d.dayStart) } })}
-            style={({ pressed }) => [styles.card, d.today && styles.today, pressed && { opacity: 0.7 }]}>
-            {d.today ? (
-              <View style={styles.badge}>
-                <ThemedText type="note" style={styles.badgeText}>
-                  今日
-                </ThemedText>
-              </View>
-            ) : null}
-            <ThemedText type="note" style={styles.date} numberOfLines={1}>
-              {formatShortDate(d.dayStart)}
+    <ScrollView
+      role="list"
+      style={{ maxHeight: VISIBLE_ROWS * (ROW_H + Spacing.two) - Spacing.two }}
+      contentContainerStyle={styles.list}
+      nestedScrollEnabled
+      showsVerticalScrollIndicator>
+      {list}
+    </ScrollView>
+  );
+}
+
+function DayRow({ day: d }: { day: DayCard }) {
+  const km = d.km < 10 ? d.km.toFixed(1) : String(Math.round(d.km));
+  return (
+    <Pressable
+      role="listitem"
+      aria-label={`${formatShortDate(d.dayStart)}${d.today ? '、今日' : ''}、${km}km${d.minSoc != null ? `、電池の残りの最小${d.minSoc}%` : ''}${d.needsCheck ? '、確認が必要' : ''}`}
+      onPress={() => router.push({ pathname: '/day', params: { date: dateKey(d.dayStart) } })}
+      style={({ pressed }) => [styles.row, d.today && styles.today, pressed && { opacity: 0.7 }]}>
+      <View style={styles.date}>
+        <ThemedText type="bold">{formatShortDate(d.dayStart)}</ThemedText>
+        {d.today || d.needsCheck ? (
+          <View style={styles.marks}>
+        {d.today ? (
+          <View style={styles.badge}>
+            <ThemedText type="note" style={styles.badgeText}>
+              今日
             </ThemedText>
-            <View style={styles.kmRow}>
-              <ThemedText style={styles.km}>{Math.round(d.km)}</ThemedText>
-              <ThemedText type="note" color="sub">
-                km
-              </ThemedText>
+          </View>
+        ) : null}
+        {d.needsCheck ? (
+          <View style={styles.check}>
+            <View style={styles.checkMark}>
+              <ThemedText style={styles.checkMarkText}>!</ThemedText>
             </View>
-            <View style={styles.foot}>
-              {d.needsCheck ? (
-                <View style={styles.check}>
-                  <View style={styles.checkMark}>
-                    <ThemedText style={styles.checkMarkText}>!</ThemedText>
-                  </View>
-                  <ThemedText type="note" style={{ fontWeight: 700, color: Colors.navy }}>
-                    確認
-                  </ThemedText>
-                </View>
-              ) : (
-                <View />
-              )}
-              <Icon sf="chevron.right" md="chevron_right" size={16} color={Colors.sub} />
-            </View>
-          </Pressable>
-        ))}
-      </ScrollView>
-    </View>
+            <ThemedText type="note" style={{ fontWeight: 700, color: Colors.navy }}>
+              確認
+            </ThemedText>
+          </View>
+        ) : null}
+          </View>
+        ) : null}
+      </View>
+      <View style={[styles.value, { width: 84 }]}>
+        <View style={styles.numRow}>
+          <ThemedText style={styles.num}>{km}</ThemedText>
+          <ThemedText type="note" color="sub">
+            km
+          </ThemedText>
+        </View>
+      </View>
+      <View style={[styles.value, { width: 76 }]}>
+        <ThemedText type="note" color="sub" numberOfLines={1}>
+          最小の残り
+        </ThemedText>
+        <ThemedText type="bold">{d.minSoc != null ? `${d.minSoc}%` : '―'}</ThemedText>
+      </View>
+      <Icon sf="chevron.right" md="chevron_right" size={18} color={Colors.sub} />
+    </Pressable>
   );
 }
 
@@ -98,7 +105,7 @@ export function BigNumber({ label, value, unit }: { label: string; value: string
       <ThemedText type="note" color="sub">
         {label}
       </ThemedText>
-      <View style={styles.kmRow}>
+      <View style={styles.numRow}>
         <ThemedText style={styles.bigNum}>{value}</ThemedText>
         <ThemedText color="sub">{unit}</ThemedText>
       </View>
@@ -107,29 +114,37 @@ export function BigNumber({ label, value, unit }: { label: string; value: string
 }
 
 const styles = StyleSheet.create({
-  card: {
-    width: CARD_W,
-    minHeight: 104,
-    padding: Spacing.two,
+  list: {
+    gap: Spacing.two,
+  },
+  row: {
+    minHeight: ROW_H,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
     borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: Colors.line,
     backgroundColor: Colors.panel,
-    justifyContent: 'space-between',
   },
   today: {
     borderWidth: 2,
     borderColor: Colors.ev,
   },
   date: {
-    fontWeight: 700,
-    color: Colors.ink,
+    flex: 1,
+    gap: Spacing.half,
+    alignItems: 'flex-start',
   },
-  // 今日の印は、カードの上の縁に重ねる
+  marks: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
   badge: {
-    position: 'absolute',
-    top: -12,
-    right: Spacing.two,
     backgroundColor: Colors.ev,
     borderRadius: Radius.sm,
     paddingHorizontal: Spacing.two,
@@ -137,22 +152,6 @@ const styles = StyleSheet.create({
   badgeText: {
     color: Colors.onEv,
     fontWeight: 700,
-  },
-  kmRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 2,
-  },
-  km: {
-    fontSize: 26,
-    lineHeight: 32,
-    fontWeight: 800,
-    color: Colors.navy,
-  },
-  foot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   check: {
     flexDirection: 'row',
@@ -172,6 +171,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 16,
     fontWeight: 800,
+  },
+  value: {
+    alignItems: 'flex-end',
+  },
+  numRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 2,
+  },
+  num: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: 800,
+    color: Colors.navy,
   },
   big: {
     flex: 1,

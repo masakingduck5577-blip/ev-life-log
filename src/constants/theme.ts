@@ -17,9 +17,10 @@ export const Colors = {
   line: '#DFE3E8', // 線
   navy: '#0A2540', // 紺
   navy2: '#123A66',
-  ev: '#1F6FEB', // アクセント（EV）
-  evTint: '#E6F0FE',
-  evLight: '#A9C8F7',
+  // アクセント。シミュレーター（ev-life-simulator）のボタンと同じ紺（2026/12/3 青から変更）
+  ev: '#0A2540',
+  evTint: '#E8F0FC',
+  evLight: '#B6C2D3',
   onEv: '#FFFFFF',
   gas: '#69707C', // ガソリン車
   gasTint: '#EEF0F3',

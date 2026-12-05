@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Platform, Share, View } from 'react-native';
 
 import { Button, Choice } from '@/components/button';
-import { DayCards } from '@/components/day-cards';
+import { DayList } from '@/components/day-cards';
 import { DayRing } from '@/components/day-ring';
 import { InfoBox } from '@/components/info-box';
 import { Screen, Section } from '@/components/screen';
@@ -113,12 +113,18 @@ export default function DevSettingsScreen() {
         </Section>
       ) : null}
 
-      <Section title="見た目の確認：8日目のリングと「確認」のカード" description="テストデータは7日分なので、ここで見た目だけ確かめます。">
+      <Section title="見た目の確認：8日目のリングと、9日分の毎日の記録" description="テストデータは7日分なので、ここで見た目だけ確かめます。">
         <View style={{ alignItems: 'center' }}>
           <DayRing days={8} seenKey="dev-preview" size={180} />
         </View>
-        <DayCards
-          days={[0, 1, 2].map((i) => ({ dayStart: Date.parse('2026-12-04T00:00:00+09:00') + i * 86400000, km: [0, 17, 186][i], today: i === 2, needsCheck: i === 2 }))}
+        <DayList
+          days={Array.from({ length: 9 }, (_, i) => ({
+            dayStart: Date.parse('2026-11-28T00:00:00+09:00') + i * 86400000,
+            km: [12, 0, 17, 186, 8, 23, 0, 41, 186][i],
+            minSoc: [92, 100, 90, 20, 95, 88, 100, 81, 20][i],
+            today: i === 8,
+            needsCheck: i === 8 || i === 3,
+          }))}
         />
       </Section>
 

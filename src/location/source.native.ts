@@ -64,7 +64,7 @@ export function createDeviceSource(): LocationSource {
         foregroundService: {
           notificationTitle: 'EV Life Log が移動を記録しています',
           notificationBody: '位置はスマホの中だけで計算し、外には送りません。',
-          notificationColor: '#1F6FEB',
+          notificationColor: '#0A2540',
         },
       });
     },

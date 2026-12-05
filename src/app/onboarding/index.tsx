@@ -57,10 +57,16 @@ export default function WelcomeScreen() {
           />
         </>
       }>
-      {onboarded && startedAt != null && stoppedAt == null ? (
-        <InfoBox tone="ok" title="記録は続いています">
-          「はじめる」から設定を確かめて、記録へ進めます。記録は消えません。
-        </InfoBox>
+      {onboarded && startedAt != null ? (
+        stoppedAt == null ? (
+          <InfoBox tone="ok" title="記録は続いています">
+            「はじめる」から設定を確かめて、記録へ進めます。記録は消えません。
+          </InfoBox>
+        ) : (
+          <InfoBox title="記録を止めています">
+            「はじめる」で、続きから記録します。それまでの記録は消えません。
+          </InfoBox>
+        )
       ) : null}
 
       <Section title="使う機能の許可">

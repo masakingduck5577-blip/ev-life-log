@@ -9,7 +9,7 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid #1f6feb;
+  outline: 3px solid #0a2540;
   outline-offset: 2px;
 }
 
