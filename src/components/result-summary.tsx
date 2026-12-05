@@ -101,6 +101,127 @@ export function EvVerdictSection({ result }: { result: AnalysisResult }) {
   );
 }
 
+/**
+ * 結果のカード（EVだったら。ガソリン車・代車の人。見本 v5）：
+ * 車の選択 → 判定の1行 → 燃料代の差（数えた日数） → 今の車と EV を2段で比べる（棒・金額・給油や充電の回数）
+ */
+export function EvResultCard({ result }: { result: AnalysisResult }) {
+  const actions = useRecordingActions();
+  const ev = result.analysis.ev;
+  const homeCharge = result.evInput.homeEnv !== 'none';
+  const diff = ev.cost.gas - ev.cost.ev;
+  const max = Math.max(ev.cost.gas, ev.cost.ev, 1);
+  const gasEvery = everyDays(ev.days, ev.cost.gasLiters / TANK_L);
+  const outCount = homeCharge ? ev.normal.publicCharges : ev.publicCount;
+  const ok = ev.verdict.level === 'ok';
+
+  return (
+    <View style={styles.card}>
+      <Select
+        label="どのEVで計算しますか"
+        value={ev.evKey}
+        options={EV_OPTIONS}
+        valueSuffix="だったら"
+        onChange={(evKey) => void actions.updateSettings({ evKey })}
+      />
+      <View style={styles.verdictBox}>
+        <Icon sf={ok ? 'checkmark' : 'exclamationmark.circle'} md={ok ? 'check' : 'error'} size={22} color={Colors.navy} />
+        <ThemedText type="bold" style={styles.verdictText}>
+          {ev.verdict.text}
+        </ThemedText>
+      </View>
+
+      <View style={styles.diff} accessible accessibilityLabel={`燃料代の差（${ev.days}日間）${formatYen(Math.abs(diff))}${diff >= 0 ? '安い' : '高い'}`}>
+        <ThemedText type="note" color="sub">
+          燃料代の差（{ev.days}日間）
+        </ThemedText>
+        <View style={styles.diffRow}>
+          <ThemedText style={styles.diffNum}>{formatNumber(Math.round(Math.abs(diff)))}</ThemedText>
+          <ThemedText type="bold" style={{ color: Colors.navy }}>
+            円 {diff >= 0 ? '安い' : '高い'}
+          </ThemedText>
+        </View>
+      </View>
+
+      <View style={styles.compare}>
+        <CompareRow
+          title="今の車"
+          sub="ガソリン"
+          yen={ev.cost.gas}
+          share={ev.cost.gas / max}
+          barColor="#B9C2D0"
+          notes={[{ icon: { sf: 'fuelpump', md: 'local_gas_station' }, label: '給油', value: gasEvery ?? '行かない' }]}
+        />
+        <View style={styles.compareDivider} />
+        <CompareRow
+          title="EV"
+          sub="電気"
+          yen={ev.cost.ev}
+          share={ev.cost.ev / max}
+          barColor={Colors.ev}
+          notes={[
+            { icon: { sf: 'house', md: 'home' }, label: '家で充電', value: homeCharge ? `${ev.normal.homeCharges}回` : 'できない' },
+            {
+              icon: { sf: 'powerplug', md: 'power' },
+              label: '出先の充電',
+              value: outCount > 0 ? `${homeCharge ? '' : '約'}${formatTimes(outCount)}` : 'なし',
+            },
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** 比べる1段：名前・棒（ガソリン代に対する割合）・金額、その下に回数 */
+function CompareRow({
+  title,
+  sub,
+  yen,
+  share,
+  barColor,
+  notes,
+}: {
+  title: string;
+  sub: string;
+  yen: number;
+  share: number;
+  barColor: string;
+  notes: { icon: IconName; label: string; value: string }[];
+}) {
+  return (
+    <View style={{ gap: Spacing.one }} accessible accessibilityLabel={`${title}（${sub}）${formatYen(yen)}。${notes.map((n) => `${n.label} ${n.value}`).join('、')}`}>
+      <View style={styles.compareHead}>
+        <View style={styles.compareName}>
+          <ThemedText type="bold">{title}</ThemedText>
+          <ThemedText type="note" color="sub">
+            {sub}
+          </ThemedText>
+        </View>
+        <View style={styles.barTrack}>
+          <View style={[styles.bar, { width: `${Math.max(2, Math.min(100, share * 100))}%`, backgroundColor: barColor }]} />
+        </View>
+        <ThemedText type="bold" style={styles.compareYen}>
+          {formatYen(yen)}
+        </ThemedText>
+      </View>
+      <View style={styles.notes}>
+        {notes.map((n) => (
+          <View key={n.label} style={styles.note}>
+            <Icon sf={n.icon.sf} md={n.icon.md} size={16} color={Colors.navy} />
+            <ThemedText type="note" color="sub">
+              {n.label}
+            </ThemedText>
+            <ThemedText type="note" style={{ fontWeight: 700, color: Colors.ink }}>
+              {n.value}
+            </ThemedText>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 /** 1. あなたの充電代（EVに乗っている人） */
 export function OwnCostSection({ result }: { result: AnalysisResult }) {
   const { own } = result;
@@ -252,6 +373,90 @@ const styles = StyleSheet.create({
   },
   rowValueText: {
     textAlign: 'right',
+  },
+  card: {
+    backgroundColor: Colors.panel,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radius.md,
+    padding: Spacing.three,
+    gap: Spacing.three,
+  },
+  verdictBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.evTint,
+  },
+  verdictText: {
+    color: Colors.navy,
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  diff: {
+    alignItems: 'center',
+  },
+  diffRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: Spacing.one,
+  },
+  diffNum: {
+    fontSize: 40,
+    lineHeight: 48,
+    fontWeight: 800,
+    color: Colors.navy,
+  },
+  compare: {
+    backgroundColor: '#F4F7FC',
+    borderRadius: Radius.sm,
+    padding: Spacing.three,
+    gap: Spacing.three,
+  },
+  compareDivider: {
+    height: 1,
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: Colors.line,
+  },
+  compareHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  compareName: {
+    width: 72,
+  },
+  barTrack: {
+    flex: 1,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#E7EDF6',
+    overflow: 'hidden',
+  },
+  bar: {
+    height: 10,
+    borderRadius: 5,
+  },
+  compareYen: {
+    minWidth: 72,
+    textAlign: 'right',
+  },
+  notes: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: Spacing.three,
+    rowGap: Spacing.one,
+    paddingLeft: 72 + Spacing.two,
+  },
+  note: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
   },
   evLine: {
     flexDirection: 'row',

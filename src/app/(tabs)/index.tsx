@@ -11,8 +11,7 @@ import { InfoBox } from '@/components/info-box';
 import {
   BatterySection,
   Co2Section,
-  DifferenceSection,
-  EvVerdictSection,
+  EvResultCard,
   MoreResultsSection,
   OwnCostSection,
 } from '@/components/result-summary';
@@ -71,21 +70,20 @@ export default function RecordScreen() {
             </InfoBox>
           ) : null}
 
+          {result && result.analysis.carTripCount > 0 ? (
+            ownEv ? <OwnCostSection result={result} /> : <EvResultCard result={result} />
+          ) : (
+            <InfoBox>車での移動が記録されると、ここに結果が出ます。</InfoBox>
+          )}
+
           {cards.length ? (
             <Section title="毎日の記録" icon={{ sf: 'calendar', md: 'calendar_today' }}>
               <DayList days={cards} />
             </Section>
           ) : null}
 
-          {/* 結果（下へスクロールで見る） */}
-          {result && result.analysis.carTripCount > 0 ? (
-            <>
-              {ownEv ? <OwnCostSection result={result} /> : <EvVerdictSection result={result} />}
-              <BatterySection result={result} />
-            </>
-          ) : (
-            <InfoBox>車での移動が記録されると、ここに結果が出ます。</InfoBox>
-          )}
+          {/* 見本にない項目（あとで残すか決める） */}
+          {result && result.analysis.carTripCount > 0 ? <BatterySection result={result} /> : null}
 
           {/* 本人に確かめること（結果に関わる） */}
           {a && answers.homeConfirmed == null ? <HomeQuestion candidates={a.homeCandidates} /> : null}
@@ -97,7 +95,6 @@ export default function RecordScreen() {
 
           {result && result.analysis.carTripCount > 0 ? (
             <>
-              {!ownEv ? <DifferenceSection result={result} /> : null}
               <Co2Section result={result} />
               <MoreResultsSection result={result} ownEv={ownEv} />
             </>
