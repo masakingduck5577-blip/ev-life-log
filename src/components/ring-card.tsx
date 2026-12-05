@@ -1,0 +1,72 @@
+import { StyleSheet, View } from 'react-native';
+
+import { Colors, Radius, Spacing } from '@/constants/theme';
+
+import { DayRing } from './day-ring';
+import { ThemedText } from './themed-text';
+
+/** リングのカード：左に日数のリング、右に走った距離と運転の回数（見本 v5） */
+export function RingCard({ days, km, trips, seenKey }: { days: number; km: number; trips: number; seenKey: string }) {
+  return (
+    <View style={styles.card}>
+      <DayRing days={days} seenKey={seenKey} />
+      <View style={styles.right}>
+        <Row label="走った距離" value={String(Math.round(km))} unit="km" />
+        <View style={styles.divider} />
+        <Row label="運転の回数" value={String(trips)} unit="回" />
+      </View>
+    </View>
+  );
+}
+
+function Row({ label, value, unit }: { label: string; value: string; unit: string }) {
+  return (
+    <View style={styles.row} accessible accessibilityLabel={`${label} ${value}${unit}`}>
+      <ThemedText color="sub" style={{ flexShrink: 1 }}>
+        {label}
+      </ThemedText>
+      <View style={styles.value}>
+        <ThemedText style={styles.num}>{value}</ThemedText>
+        <ThemedText color="sub">{unit}</ThemedText>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    backgroundColor: Colors.panel,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    padding: Spacing.three,
+  },
+  right: {
+    flex: 1,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    minHeight: 52,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: Colors.line,
+  },
+  value: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 2,
+  },
+  num: {
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: 800,
+    color: Colors.navy,
+  },
+});

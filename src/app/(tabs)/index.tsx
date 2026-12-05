@@ -1,13 +1,12 @@
 import { router } from 'expo-router';
 import { useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
 
 import { dayNeedsCheck } from '@/analysis/alive';
 import { Button } from '@/components/button';
-import { BigNumber, DayList } from '@/components/day-cards';
-import { DayRing } from '@/components/day-ring';
+import { DayList } from '@/components/day-cards';
 import { HomeQuestion } from '@/components/home-question';
 import { RecordingBadge } from '@/components/recording-badge';
+import { RingCard } from '@/components/ring-card';
 import { InfoBox } from '@/components/info-box';
 import {
   BatterySection,
@@ -19,7 +18,6 @@ import {
 } from '@/components/result-summary';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radius, Spacing } from '@/constants/theme';
 import { jstDayNumber } from '@/lib/format';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import { useAnalysis } from '@/recording/use-analysis';
@@ -66,21 +64,12 @@ export default function RecordScreen() {
         </Section>
       ) : (
         <>
-          <View style={styles.panel}>
-            <DayRing days={progress.days} seenKey={seenKey} />
-          </View>
-
-          <Section title={recording ? '記録中' : '記録を止めました'} icon={{ sf: 'record.circle', md: 'radio_button_checked' }}>
-            <View style={styles.totals}>
-              <BigNumber label="走った距離" value={String(Math.round(a?.carKm ?? 0))} unit="km" />
-              <BigNumber label="運転の回数" value={String(a?.carTripCount ?? 0)} unit="回" />
-            </View>
-            {snapshot.error ? (
-              <InfoBox tone="warn" title="うまく動いていません">
-                {snapshot.error}
-              </InfoBox>
-            ) : null}
-          </Section>
+          <RingCard days={progress.days} km={a?.carKm ?? 0} trips={a?.carTripCount ?? 0} seenKey={seenKey} />
+          {snapshot.error ? (
+            <InfoBox tone="warn" title="うまく動いていません">
+              {snapshot.error}
+            </InfoBox>
+          ) : null}
 
           {cards.length ? (
             <Section title="毎日の記録" icon={{ sf: 'calendar', md: 'calendar_today' }}>
@@ -145,17 +134,3 @@ function useHiddenTap(onOpen: () => void) {
     }
   };
 }
-
-const styles = StyleSheet.create({
-  panel: {
-    backgroundColor: Colors.panel,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    padding: Spacing.four,
-    alignItems: 'center',
-  },
-  totals: {
-    flexDirection: 'row',
-  },
-});
