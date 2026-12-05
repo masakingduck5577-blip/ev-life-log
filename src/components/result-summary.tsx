@@ -18,7 +18,7 @@ import { ThemedText } from './themed-text';
 
 /**
  * 結果（記録タブにそのまま並べる）。記録した日数は何日でもよい。
- * 1. EVだったら 2. EVのバッテリー残量 3. 給油と出先の充電 4. ほかの結果への入口
+ * 結果のカード（EVだったら）・あなたの充電代・電池の残り・CO2・ほかの結果への入口
  */
 
 type IconName = { sf: Parameters<typeof Icon>[0]['sf']; md: Parameters<typeof Icon>[0]['md'] };
@@ -63,41 +63,6 @@ function EvHeader({ result, own }: { result: AnalysisResult; own?: boolean }) {
         記録した{ev.days}日間
       </ThemedText>
     </View>
-  );
-}
-
-/** 1. EVだったら（ガソリン車・代車の人） */
-export function EvVerdictSection({ result }: { result: AnalysisResult }) {
-  const ev = result.analysis.ev;
-  const homeCharge = result.evInput.homeEnv !== 'none';
-  const diff = ev.cost.gas - ev.cost.ev;
-  const level =
-    ev.verdict.level === 'ok'
-      ? ({ sf: 'checkmark.circle', md: 'check_circle', color: Colors.ok, bg: Colors.okTint } as const)
-      : ({ sf: 'exclamationmark.triangle', md: 'warning', color: Colors.warn, bg: Colors.warnTint } as const);
-
-  return (
-    <Section title="EVだったら" icon={{ sf: 'bolt.car', md: 'electric_car' }}>
-      <EvHeader result={result} />
-      <View style={[styles.verdict, { backgroundColor: level.bg }]}>
-        <Icon sf={level.sf} md={level.md} size={26} color={level.color} />
-        <ThemedText type="heading" style={{ flex: 1, color: level.color }}>
-          {ev.verdict.text}
-        </ThemedText>
-      </View>
-      <View>
-        {homeCharge ? (
-          <ResultRow label="家で充電する回数" value={`${ev.normal.homeCharges}回`} icon={{ sf: 'house', md: 'home' }} />
-        ) : null}
-        <ResultRow label="ガソリン代" value={formatYen(ev.cost.gas)} icon={{ sf: 'fuelpump', md: 'local_gas_station' }} />
-        <ResultRow label="電気代（EV）" value={formatYen(ev.cost.ev)} icon={{ sf: 'bolt', md: 'bolt' }} />
-        <ResultRow
-          label="燃料代の差"
-          value={diff >= 0 ? `${formatYen(diff)} 安い` : `${formatYen(-diff)} 高い`}
-          icon={{ sf: 'yensign.circle', md: 'currency_yen' }}
-        />
-      </View>
-    </Section>
   );
 }
 
@@ -279,28 +244,6 @@ function everyDays(days: number, count: number): string | null {
   return d < 1 ? `1日に約${formatTimes(count / days)}` : `約${Math.round(d)}日に1回`;
 }
 
-/** 3. 給油と出先の充電：ガソリンスタンドに行く間隔と、EVで出先の充電スポットに行く回数 */
-export function DifferenceSection({ result }: { result: AnalysisResult }) {
-  const { ev } = result.analysis;
-  // 満タン（30L）にするとして、何日に1回ガソリンスタンドに行くか
-  const gasEvery = everyDays(ev.days, ev.cost.gasLiters / TANK_L);
-  const homeCharge = result.evInput.homeEnv !== 'none';
-  const outCount = homeCharge ? ev.normal.publicCharges : ev.publicCount;
-  return (
-    <Section title="給油と出先の充電" icon={{ sf: 'fuelpump', md: 'local_gas_station' }}>
-      <View>
-        <ResultRow label="ガソリンスタンド（今の車）" value={gasEvery ?? '行かない'} icon={{ sf: 'fuelpump', md: 'local_gas_station' }} />
-        <ResultRow
-          label="出先の充電スポット（EV）"
-          value={outCount > 0 ? `${ev.days}日間で${homeCharge ? '' : '約'}${formatTimes(outCount)}` : '自宅充電のみでOK'}
-          sub={outCount > 0 ? (everyDays(ev.days, outCount) ?? undefined) : undefined}
-          icon={{ sf: 'ev.charger', md: 'ev_station' }}
-        />
-      </View>
-    </Section>
-  );
-}
-
 /** CO2：ガソリン車と比べて減らせる量（小さなカード）。全国平均の電気で計算した概算 */
 export function Co2Section({ result }: { result: AnalysisResult }) {
   const { carKm, ev } = result.analysis;
@@ -349,13 +292,6 @@ export function MoreResultsSection({ result, ownEv }: { result: AnalysisResult; 
 }
 
 const styles = StyleSheet.create({
-  verdict: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    padding: Spacing.three,
-    borderRadius: Radius.md,
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
