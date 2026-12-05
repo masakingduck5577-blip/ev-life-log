@@ -15,6 +15,8 @@ type ScreenProps = {
   lead?: string;
   /** 見出しを押したとき（開発用の設定を開く隠し操作に使う） */
   onTitlePress?: () => void;
+  /** 見出しの右に置くもの（記録タブの「記録中」など） */
+  headerRight?: ReactNode;
   /** 左上に「戻る」を出す */
   back?: boolean;
   /** 画面の下に固定するもの（「次へ」ボタンなど） */
@@ -25,7 +27,7 @@ type ScreenProps = {
 };
 
 /** 画面の共通の枠：見出し・説明・中身（縦にスクロール） */
-export function Screen({ title, lead, onTitlePress, back, footer, tabs, children }: ScreenProps) {
+export function Screen({ title, lead, onTitlePress, back, footer, tabs, headerRight, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const heading = <ThemedText type="title">{title}</ThemedText>;
   return (
@@ -49,13 +51,16 @@ export function Screen({ title, lead, onTitlePress, back, footer, tabs, children
             </Pressable>
           ) : null}
           <View style={styles.header}>
-            {onTitlePress ? (
-              <Pressable onPress={onTitlePress} accessible={false}>
-                {heading}
-              </Pressable>
-            ) : (
-              heading
-            )}
+            <View style={styles.titleRow}>
+              {onTitlePress ? (
+                <Pressable onPress={onTitlePress} accessible={false} style={{ flexShrink: 1 }}>
+                  {heading}
+                </Pressable>
+              ) : (
+                <View style={{ flexShrink: 1 }}>{heading}</View>
+              )}
+              {headerRight}
+            </View>
             {lead ? <ThemedText color="sub">{lead}</ThemedText> : null}
           </View>
           {children}
@@ -132,6 +137,12 @@ const styles = StyleSheet.create({
   header: {
     gap: Spacing.two,
     marginBottom: Spacing.two,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
   },
   section: {
     backgroundColor: Colors.panel,

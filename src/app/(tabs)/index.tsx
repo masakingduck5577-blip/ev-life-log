@@ -7,6 +7,7 @@ import { Button } from '@/components/button';
 import { BigNumber, DayList } from '@/components/day-cards';
 import { DayRing } from '@/components/day-ring';
 import { HomeQuestion } from '@/components/home-question';
+import { RecordingBadge } from '@/components/recording-badge';
 import { InfoBox } from '@/components/info-box';
 import {
   BatterySection,
@@ -52,7 +53,11 @@ export default function RecordScreen() {
     }));
 
   return (
-    <Screen title="EVライフログ" tabs onTitlePress={openDevSettings}>
+    <Screen
+      title="EVライフログ"
+      tabs
+      onTitlePress={openDevSettings}
+      headerRight={snapshot.ready ? <RecordingBadge status={progress.status} /> : null}>
       {!snapshot.ready ? (
         <ThemedText color="sub">読み込んでいます</ThemedText>
       ) : progress.status === 'notStarted' ? (
