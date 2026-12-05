@@ -27,14 +27,14 @@ export function PermissionRows({
   const needsSettings = !IS_WEB && (location === 'whenInUse' || location === 'denied' || notification === 'denied');
   return (
     <View style={{ gap: Spacing.three }}>
-      <Row sf="location" md="location_on" title="位置情報（「常に」）" body={hideBody ? undefined : "画面を閉じている間も、車での移動を記録します。"}>
+      <Row sf="location" md="location_on" title="位置情報（「常に」）" body={hideBody ? undefined : "閉じていても移動を記録"}>
         {locStatus ? (
           <ThemedText type="bold" color={locStatus.tone}>
             {locStatus.text}
           </ThemedText>
         ) : null}
       </Row>
-      <Row sf="bell" md="notifications" title="お知らせ" body={hideBody ? undefined : "結果が出たときと、記録がない日にお知らせします。"}>
+      <Row sf="bell" md="notifications" title="お知らせ" body={hideBody ? undefined : "結果と、記録がない日をお知らせ"}>
         {notiStatus ? (
           <ThemedText type="bold" color={notiStatus.tone}>
             {notiStatus.text}

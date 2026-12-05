@@ -2,8 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 
-import { Button, Choice } from '@/components/button';
-import { CityPicker } from '@/components/city-picker';
+import { Button } from '@/components/button';
+import { Segmented } from '@/components/segmented';
 import { Screen } from '@/components/screen';
 import { SettingsForm } from '@/components/settings-form';
 import { ThemedText } from '@/components/themed-text';
@@ -11,25 +11,13 @@ import { Spacing } from '@/constants/theme';
 import type { CarType } from '@/recording/engine';
 import { useRecording, useRecordingActions } from '@/recording/recording-context';
 
-const CAR_TYPES: { value: CarType; title: string; description: string }[] = [
-  {
-    value: 'gas',
-    title: 'ガソリン車（今乗っている車）',
-    description: 'ふだんの運転を、EVに置き換えて計算します。',
-  },
-  {
-    value: 'loanerEv',
-    title: 'お店の代車・レンタカーのEV',
-    description: '実際のEVの電費で計算します。点検で代車を借りたときなどに。',
-  },
-  {
-    value: 'ownEv',
-    title: 'EV（自分の車）',
-    description: 'ふだんの充電代を、記録から出します。',
-  },
+/** 乗っている車は2つから選ぶ（代車・レンタカーのEVは、あとで設定から選べる） */
+const CAR_TYPES: { value: CarType; title: string }[] = [
+  { value: 'gas', title: 'ガソリン車' },
+  { value: 'ownEv', title: 'EV' },
 ];
 
-/** 2. はじめの入力：車の種類・住んでいる市区町村・燃費・自宅の充電 → 記録を始める */
+/** 2. はじめの入力：乗っている車（ガソリン車／EV）・燃費・自宅の充電 → 記録を始める。文字は少なく */
 export default function SetupScreen() {
   const { trial } = useLocalSearchParams<{ trial?: string }>();
   const isTrial = trial === '1';
@@ -37,7 +25,7 @@ export default function SetupScreen() {
   const actions = useRecordingActions();
   // 選んでいなければ、今の設定の車の種類を出す
   const [picked, setCar] = useState<CarType | null>(null);
-  const car: CarType = picked ?? savedCar ?? 'gas';
+  const car: CarType = picked ?? (savedCar === 'ownEv' ? 'ownEv' : 'gas');
   const [busy, setBusy] = useState(false);
   // すでにスマホで記録している（ブラウザはテストデータを続ける）なら、記録を消さずに記録タブへ
   const continuing =
@@ -59,8 +47,7 @@ export default function SetupScreen() {
 
   return (
     <Screen
-      title="あなたの車と住まい"
-      lead="計算に使います。分からないところはそのままで始められ、あとから設定で変えられます。"
+      title="あなたの車"
       back
       footer={
         <Button
@@ -69,37 +56,14 @@ export default function SetupScreen() {
           onPress={() => void start()}
         />
       }>
-      <View style={{ gap: Spacing.two }} role="radiogroup" aria-label="今乗っている車">
-        <ThemedText type="heading">今乗っている車</ThemedText>
-        {CAR_TYPES.map((c) => (
-          <Choice
-            key={c.value}
-            title={c.title}
-            description={c.description}
-            selected={car === c.value}
-            onPress={() => setCar(c.value)}
-          />
-        ))}
+      <View style={{ gap: Spacing.two }}>
+        <ThemedText type="heading">乗っている車</ThemedText>
+        <Segmented label="乗っている車" options={CAR_TYPES} value={car} onChange={setCar} />
       </View>
 
-      <View style={{ marginTop: Spacing.three }}>
-        <CityPicker value={settings.city} onChange={(city) => void actions.updateSettings({ city })} />
+      <View style={{ marginTop: Spacing.two }}>
+        <SettingsForm compact carType={car} value={settings} onChange={(p) => void actions.updateSettings(p)} />
       </View>
-
-      <View style={{ marginTop: Spacing.three }}>
-        <SettingsForm
-          compact
-          carType={car}
-          value={settings}
-          onChange={(p) => void actions.updateSettings(p)}
-        />
-      </View>
-
-      {car === 'ownEv' ? (
-        <ThemedText type="note" color="sub">
-          乗っているEVの車種と電気料金は、始めたあとに「設定」で選べます。
-        </ThemedText>
-      ) : null}
     </Screen>
   );
 }

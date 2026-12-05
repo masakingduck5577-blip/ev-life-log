@@ -15,13 +15,18 @@ import { useRecording } from '@/recording/recording-context';
 
 const IS_WEB = Platform.OS === 'web';
 
-const STEPS: { sf: SFSymbol; md: AndroidSymbol; text: string }[] = [
-  { sf: 'iphone', md: 'smartphone', text: 'スマホを持って、いつも通り過ごすだけ' },
-  { sf: 'car', md: 'directions_car', text: '車での移動だけを自動で記録' },
-  { sf: 'chart.bar', md: 'bar_chart', text: 'EVだったら、電池の残りと費用がどうなるかを表示' },
+/** アプリの説明（要点だけ） */
+const POINTS: { sf: SFSymbol; md: AndroidSymbol; text: string }[] = [
+  { sf: 'car', md: 'directions_car', text: 'ふだんの運転を自動で記録' },
+  { sf: 'bolt.car', md: 'electric_car', text: 'EVだったら：電池の残り・費用がわかる' },
+  { sf: 'yensign.circle', md: 'currency_yen', text: 'EVに乗っている人：充電代がわかる' },
+  { sf: 'lock', md: 'lock', text: '登録なし。位置はスマホの外に送らない' },
 ];
 
-/** 1. はじめに：許可（いちばん上）・アプリの短い説明 */
+/** 使い方（3つの手順） */
+const STEPS = ['許可して「はじめる」', 'スマホを持って、いつも通り過ごす', '記録タブで結果を見る'];
+
+/** 1. はじめに：アプリの説明 → 位置情報・お知らせの許可 → 使い方（どれも要点だけ） */
 export default function WelcomeScreen() {
   const { onboarded, startedAt, stoppedAt } = useRecording();
   const { location, notification, askAll } = usePermissions();
@@ -45,8 +50,7 @@ export default function WelcomeScreen() {
 
   return (
     <Screen
-      title="EV Life Log"
-      lead="あなたの毎日がEVだったらどうなるかを、あなたの数字で見せます。"
+      title="EVライフログ"
       footer={
         <>
           <Button label="はじめる" disabled={asking} onPress={() => void start()} />
@@ -60,18 +64,31 @@ export default function WelcomeScreen() {
       {onboarded && startedAt != null ? (
         stoppedAt == null ? (
           <InfoBox tone="ok" title="記録は続いています">
-            「はじめる」から設定を確かめて、記録へ進めます。記録は消えません。
+            「はじめる」から記録へ進めます。記録は消えません。
           </InfoBox>
         ) : (
-          <InfoBox title="記録を止めています">
-            「はじめる」で、続きから記録します。それまでの記録は消えません。
-          </InfoBox>
+          <InfoBox title="記録を止めています">「はじめる」で続きから記録します。記録は消えません。</InfoBox>
         )
       ) : null}
 
-      <Section title="使う機能の許可">
+      <Section title="アプリの説明">
+        <View style={{ gap: Spacing.two }}>
+          {POINTS.map((p) => (
+            <View key={p.text} style={styles.item}>
+              <View style={styles.itemIcon}>
+                <Icon sf={p.sf} md={p.md} size={20} color={Colors.navy} />
+              </View>
+              <ThemedText style={styles.itemText}>{p.text}</ThemedText>
+            </View>
+          ))}
+        </View>
+      </Section>
+
+      <Section title="位置情報・お知らせの許可">
         {IS_WEB ? (
-          <InfoBox title="ブラウザではテストデータを使います">許可はいりません。</InfoBox>
+          <ThemedText type="note" color="sub">
+            ブラウザではテストデータを使うので、許可はいりません。
+          </ThemedText>
         ) : null}
         <PermissionRows location={location} notification={notification} />
         {!IS_WEB && !allowed ? <Button label="許可する" disabled={asking} onPress={() => void ask()} /> : null}
@@ -79,38 +96,46 @@ export default function WelcomeScreen() {
 
       <Section title="使い方">
         <View style={{ gap: Spacing.two }}>
-          {STEPS.map((s) => (
-            <View key={s.text} style={styles.step}>
-              <View style={styles.stepIcon}>
-                <Icon sf={s.sf} md={s.md} size={22} color={Colors.navy} />
+          {STEPS.map((text, i) => (
+            <View key={text} style={styles.item}>
+              <View style={styles.stepNum}>
+                <ThemedText type="bold" style={{ color: Colors.onEv }}>
+                  {i + 1}
+                </ThemedText>
               </View>
-              <ThemedText style={styles.stepText}>{s.text}</ThemedText>
+              <ThemedText style={styles.itemText}>{text}</ThemedText>
             </View>
           ))}
         </View>
-        <ThemedText type="note" color="sub">
-          登録はいりません。位置はスマホの中だけで計算し、外に送りません。
-        </ThemedText>
       </Section>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  step: {
+  item: {
     flexDirection: 'row',
     gap: Spacing.three,
     alignItems: 'center',
   },
-  stepIcon: {
-    width: 40,
-    height: 40,
+  itemIcon: {
+    width: 36,
+    height: 36,
     borderRadius: Radius.sm,
     backgroundColor: Colors.evTint,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepText: {
+  stepNum: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    marginHorizontal: 4,
+    backgroundColor: Colors.ev,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemText: {
     flex: 1,
   },
 });

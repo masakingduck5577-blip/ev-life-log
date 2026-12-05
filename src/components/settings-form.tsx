@@ -7,12 +7,13 @@ import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
 import type { CarType, UserSettings } from '@/recording/engine';
 
 import { Choice } from './button';
+import { Segmented } from './segmented';
 import { ThemedText } from './themed-text';
 
-const HOME_ENV: { value: HomeEnv; title: string }[] = [
-  { value: 'have', title: 'できる（充電設備がある）' },
-  { value: 'install', title: '設備を付ければできそう' },
-  { value: 'none', title: 'できない' },
+const HOME_ENV: { value: HomeEnv; title: string; short: string }[] = [
+  { value: 'have', title: 'できる（充電設備がある）', short: 'できる' },
+  { value: 'install', title: '設備を付ければできそう', short: '工事すれば' },
+  { value: 'none', title: 'できない', short: 'できない' },
 ];
 
 const SERVICES: { value: UserSettings['publicService']; title: string }[] = [
@@ -68,14 +69,24 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
       ) : null}
 
       <Group title="自宅で充電できますか">
-        {HOME_ENV.map((h) => (
-          <Choice
-            key={h.value}
-            title={h.title}
-            selected={value.homeEnv === h.value}
-            onPress={() => onChange({ homeEnv: h.value })}
+        {compact ? (
+          // はじめの入力では、短い言葉で横に並べる
+          <Segmented
+            label="自宅で充電できますか"
+            options={HOME_ENV.map((h) => ({ value: h.value, title: h.short }))}
+            value={value.homeEnv}
+            onChange={(homeEnv) => onChange({ homeEnv })}
           />
-        ))}
+        ) : (
+          HOME_ENV.map((h) => (
+            <Choice
+              key={h.value}
+              title={h.title}
+              selected={value.homeEnv === h.value}
+              onPress={() => onChange({ homeEnv: h.value })}
+            />
+          ))
+        )}
       </Group>
 
       {ownEv && !compact ? (
