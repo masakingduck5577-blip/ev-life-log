@@ -3,7 +3,7 @@ import { Platform, Share, View } from 'react-native';
 
 import { Button, Choice } from '@/components/button';
 import { DayList } from '@/components/day-cards';
-import { DayRing } from '@/components/day-ring';
+import { RingCard } from '@/components/ring-card';
 import { InfoBox } from '@/components/info-box';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -113,10 +113,8 @@ export default function DevSettingsScreen() {
         </Section>
       ) : null}
 
-      <Section title="見た目の確認：8日目のリングと、9日分の毎日の記録" description="テストデータは7日分なので、ここで見た目だけ確かめます。">
-        <View style={{ alignItems: 'center' }}>
-          <DayRing days={8} seenKey="dev-preview" size={180} />
-        </View>
+      <Section title="見た目の確認：9日目のリングと、9日分の毎日の記録" description="テストデータは7日分なので、ここで見た目だけ確かめます。">
+        <RingCard days={9} km={318} trips={23} seenKey="dev-preview" />
         <DayList
           days={Array.from({ length: 9 }, (_, i) => ({
             dayStart: Date.parse('2026-11-28T00:00:00+09:00') + i * 86400000,
