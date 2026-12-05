@@ -12,7 +12,7 @@ import { ThemedText } from './themed-text';
 
 const HOME_ENV: { value: HomeEnv; title: string; short: string }[] = [
   { value: 'have', title: 'できる（充電設備がある）', short: 'できる' },
-  { value: 'install', title: '設備を付ければできそう', short: '工事すれば' },
+  { value: 'install', title: '設備を付ければできそう', short: '設備をつければ可能' },
   { value: 'none', title: 'できない', short: 'できない' },
 ];
 
@@ -73,6 +73,7 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
           // はじめの入力では、短い言葉で横に並べる
           <Segmented
             label="自宅で充電できますか"
+            vertical
             options={HOME_ENV.map((h) => ({ value: h.value, title: h.short }))}
             value={value.homeEnv}
             onChange={(homeEnv) => onChange({ homeEnv })}

@@ -14,14 +14,17 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  vertical,
 }: {
   label: string;
+  /** 縦に並べる（言葉が長いとき） */
+  vertical?: boolean;
   options: { value: T; title: string }[];
   value: T;
   onChange: (v: T) => void;
 }) {
   return (
-    <View style={styles.row} role="radiogroup" aria-label={label}>
+    <View style={vertical ? styles.column : styles.row} role="radiogroup" aria-label={label}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -31,7 +34,7 @@ export function Segmented<T extends string>({
             aria-checked={on}
             accessibilityState={{ checked: on }}
             onPress={() => onChange(o.value)}
-            style={({ pressed }) => [styles.item, on && styles.on, pressed && { opacity: 0.8 }]}>
+            style={({ pressed }) => [styles.item, vertical && styles.itemVertical, on && styles.on, pressed && { opacity: 0.8 }]}>
             {on ? <Icon sf="checkmark" md="check" size={18} color={Colors.onEv} /> : null}
             <ThemedText type="bold" style={{ color: on ? Colors.onEv : Colors.ink, textAlign: 'center', flexShrink: 1 }}>
               {o.title}
@@ -47,6 +50,12 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     gap: Spacing.two,
+  },
+  column: {
+    gap: Spacing.two,
+  },
+  itemVertical: {
+    flex: 0,
   },
   item: {
     flex: 1,

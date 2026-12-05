@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { formatTimes, TANK_L } from '@/analysis/ev';
 import { Section } from '@/components/screen';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { co2Analogies, co2Reduction } from '@/data/co2';
+import { co2Reduction } from '@/data/co2';
 import { EVS, PARAMS } from '@/data/simulator';
 import { formatNumber, formatShortDate, formatYen, jstMidnight } from '@/lib/format';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
@@ -247,32 +247,16 @@ function everyDays(days: number, count: number): string | null {
 /** CO2：ガソリン車と比べて減らせる量（小さなカード）。全国平均の電気で計算した概算 */
 export function Co2Section({ result }: { result: AnalysisResult }) {
   const { carKm, ev } = result.analysis;
-  // 燃費は費用の計算と同じ（カタログの燃費 × 実際の走りの係数）
+  // 燃費は費用の計算と同じ（カタログの燃費 × 実際の走りの係数）。全国平均の電気で計算した概算（出典は「データについて」）
   const { reduction } = co2Reduction(carKm, ev.normal.usedKwh, ev.gasKmPerL * PARAMS.gasRealFactor);
-  const analogies = co2Analogies(reduction).slice(0, 2);
   const perYear = (reduction / ev.days) * 365;
-  const kg = (n: number) => (n >= 100 ? formatNumber(Math.round(n)) : n.toFixed(1));
+  const kg = (n: number) => (Math.abs(n) >= 100 ? formatNumber(Math.round(n)) : n.toFixed(1));
   return (
-    <Section title="CO2" icon={{ sf: 'leaf', md: 'eco' }}>
-      {reduction > 0 ? (
-        <>
-          <ThemedText>
-            EVなら、{ev.days}日間で約<ThemedText type="bold">{kg(reduction)}kg</ThemedText>のCO2を減らせます（1年なら約{kg(perYear)}kg）。
-          </ThemedText>
-          {analogies.map((a) => (
-            <ThemedText key={a.key} color="sub">
-              ・{a.text}
-            </ThemedText>
-          ))}
-        </>
-      ) : (
-        <ThemedText>この記録では、EVにしてもCO2はほとんど減りません。</ThemedText>
-      )}
-      <ThemedText type="note" color="sub">
-        全国平均の電気で計算した概算です。比べるガソリン車は
-        {result.evInput.gasKmPerL ? `燃費${ev.gasKmPerL}km/L` : `${ev.gasName}（燃費${ev.gasKmPerL}km/L）`}
-        で、費用と同じく実際の走りに合わせて計算しています。
-      </ThemedText>
+    <Section title="CO2（EVで減らせる量）" icon={{ sf: 'leaf', md: 'eco' }}>
+      <View>
+        <ResultRow label={`${ev.days}日間`} value={`${kg(Math.max(0, reduction))}kg`} />
+        <ResultRow label="1年あたり" value={`約${kg(Math.max(0, perYear))}kg`} />
+      </View>
     </Section>
   );
 }

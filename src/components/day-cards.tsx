@@ -20,13 +20,13 @@ export type DayCard = {
 /** 一度に見せる日数（これより多いと、枠の中をスクロールして見る） */
 const VISIBLE_ROWS = 7;
 const ROW_H = 60;
-const DATE_W = 86;
+const DATE_W = 112;
 const KM_W = 74;
 
 /**
  * 毎日の記録（見本 v5）：1枚のカードの中に1日1行。新しい日が上で、最初は今日が見える。
- * 一覧の上に小さく見出し「距離」「電池が最も減ったとき」。1行に日付（今日なら下に「今日」）・走った距離・
- * 電池のマーク（中の長さがその日の最も減った%）と%・確認が必要なら「! 確認」・右端に「›」。
+ * 一覧の上に小さく見出し「距離」「最も減った電池」。1行に日付（今日なら下に「今日」）・走った距離・
+ * 電池のマーク（中の長さがその日の最も減った%）と%・右端に「›」。確認が必要な日は日付の下に「! 確認」。
  * 7日より多い分は枠の中をスクロールして見る。押すとその日の「1日の記録」。
  */
 export function DayList({ days }: { days: DayCard[] }) {
@@ -39,8 +39,8 @@ export function DayList({ days }: { days: DayCard[] }) {
         <ThemedText type="note" color="sub" style={{ width: KM_W }}>
           距離
         </ThemedText>
-        <ThemedText type="note" color="sub" style={{ flex: 1 }} numberOfLines={1}>
-          電池が最も減ったとき
+        <ThemedText type="note" color="sub" style={{ flex: 1 }}>
+          最も減った電池
         </ThemedText>
       </View>
       {rows.length <= VISIBLE_ROWS ? (
@@ -66,10 +66,24 @@ function DayRow({ day: d, last }: { day: DayCard; last: boolean }) {
         <ThemedText type="bold" numberOfLines={1}>
           {formatShortDate(d.dayStart)}
         </ThemedText>
-        {d.today ? (
-          <ThemedText type="note" style={styles.today}>
-            今日
-          </ThemedText>
+        {d.today || d.needsCheck ? (
+          <View style={styles.marks}>
+            {d.today ? (
+              <ThemedText type="note" style={styles.today}>
+                今日
+              </ThemedText>
+            ) : null}
+            {d.needsCheck ? (
+              <View style={styles.check}>
+                <View style={styles.checkMark}>
+                  <ThemedText style={styles.checkMarkText}>!</ThemedText>
+                </View>
+                <ThemedText type="note" style={styles.checkText}>
+                  確認
+                </ThemedText>
+              </View>
+            ) : null}
+          </View>
         ) : null}
       </View>
       <View style={[styles.km, { width: KM_W }]}>
@@ -90,16 +104,6 @@ function DayRow({ day: d, last }: { day: DayCard; last: boolean }) {
           <ThemedText color="sub">―</ThemedText>
         )}
       </View>
-      {d.needsCheck ? (
-        <View style={styles.check}>
-          <View style={styles.checkMark}>
-            <ThemedText style={styles.checkMarkText}>!</ThemedText>
-          </View>
-          <ThemedText type="note" style={styles.checkText}>
-            確認
-          </ThemedText>
-        </View>
-      ) : null}
       <Icon sf="chevron.right" md="chevron_right" size={18} color={Colors.sub} />
     </Pressable>
   );
@@ -137,7 +141,7 @@ export function BigNumber({ label, value, unit }: { label: string; value: string
 const styles = StyleSheet.create({
   head: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     paddingBottom: Spacing.one,
     borderBottomWidth: 1,
     borderColor: Colors.line,
@@ -157,6 +161,12 @@ const styles = StyleSheet.create({
   today: {
     color: Colors.ev,
     fontWeight: 700,
+  },
+  marks: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    marginTop: 2,
   },
   km: {
     flexDirection: 'row',

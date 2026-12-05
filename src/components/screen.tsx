@@ -19,6 +19,9 @@ type ScreenProps = {
   headerRight?: ReactNode;
   /** 左上に「戻る」を出す */
   back?: boolean;
+  /** 左上の「戻る」の文字と、押したときの動き（記録タブの「入力画面に戻る」など） */
+  backLabel?: string;
+  onBack?: () => void;
   /** 画面の下に固定するもの（「次へ」ボタンなど） */
   footer?: ReactNode;
   /** 下のタブがある画面。スマホでは、タブの高さの分だけ下に余白を足す（タブに隠れないように） */
@@ -27,7 +30,7 @@ type ScreenProps = {
 };
 
 /** 画面の共通の枠：見出し・説明・中身（縦にスクロール） */
-export function Screen({ title, lead, onTitlePress, back, footer, tabs, headerRight, children }: ScreenProps) {
+export function Screen({ title, lead, onTitlePress, back, backLabel, onBack, footer, tabs, headerRight, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const heading = <ThemedText type="title">{title}</ThemedText>;
   return (
@@ -38,15 +41,15 @@ export function Screen({ title, lead, onTitlePress, back, footer, tabs, headerRi
           tabs && Platform.OS !== 'web' ? { paddingBottom: Spacing.five + BottomTabInset + insets.bottom } : null,
         ]}>
         <View style={styles.inner}>
-          {back ? (
+          {back || onBack ? (
             <Pressable
               role="button"
-              aria-label="戻る"
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+              aria-label={backLabel ?? '戻る'}
+              onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
               style={({ pressed }) => [styles.back, pressed && { opacity: 0.7 }]}>
               <Icon sf="chevron.left" md="chevron_left" size={22} color={Colors.ev} />
               <ThemedText color="ev" style={{ fontWeight: 700 }}>
-                戻る
+                {backLabel ?? '戻る'}
               </ThemedText>
             </Pressable>
           ) : null}
