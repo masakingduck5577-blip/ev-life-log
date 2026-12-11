@@ -93,7 +93,8 @@ export default function RecordScreen() {
           {a && answers.homeConfirmed == null ? <HomeQuestion candidates={a.homeCandidates} /> : null}
           {answers.homeConfirmed === false ? (
             <InfoBox tone="warn" title="家の場所が分からないので、家での充電を計算していません">
-              <Button label="家の場所を選び直す" variant="secondary" onPress={() => void actions.answerHome(null)} />
+              <Button label="地図で選ぶ" variant="secondary" onPress={() => router.push('/home-picker')} />
+              <Button label="候補から選び直す" variant="secondary" onPress={() => void actions.answerHome(null)} />
             </InfoBox>
           ) : null}
 

@@ -61,7 +61,7 @@ function drawLayers(
 }
 
 /** 地図（ブラウザ）：Leaflet ＋ 地理院タイル */
-export function RouteMap({ paths = [], markers = [], height = 260, fitKey, label }: RouteMapProps) {
+export function RouteMap({ paths = [], markers = [], height = 260, fitKey, label, pick }: RouteMapProps) {
   const el = useRef<HTMLDivElement | null>(null);
   const [refs, setRefs] = useState<Refs | null>(null);
   const lastFit = useRef<string | undefined>(undefined);
@@ -87,6 +87,34 @@ export function RouteMap({ paths = [], markers = [], height = 260, fitKey, label
   useEffect(() => {
     if (refs) drawLayers(refs, paths, markers, fitKey, lastFit);
   }, [refs, paths, markers, fitKey]);
+
+  // 地図を押して場所を選ぶ：押した所に家の印を置き、場所を知らせる
+  const pickRef = useRef(pick);
+  useEffect(() => {
+    pickRef.current = pick;
+  });
+  const hasPick = pick != null;
+  const initialLat = pick?.initial?.lat;
+  const initialLng = pick?.initial?.lng;
+  useEffect(() => {
+    if (!refs || !hasPick) return;
+    const { L, map: m } = refs;
+    const size = PIN.home.size;
+    const icon = L.divIcon({ className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2], html: pinHtml('home') });
+    let marker: Leaflet.Marker | null =
+      initialLat != null && initialLng != null ? L.marker([initialLat, initialLng], { icon, keyboard: false }).addTo(m) : null;
+    if (marker && initialLat != null && initialLng != null) m.setView([initialLat, initialLng], 16);
+    const onClick = (e: Leaflet.LeafletMouseEvent) => {
+      if (marker) marker.setLatLng(e.latlng);
+      else marker = L.marker(e.latlng, { icon, keyboard: false }).addTo(m);
+      pickRef.current?.onPick({ lat: e.latlng.lat, lng: e.latlng.lng });
+    };
+    m.on('click', onClick);
+    return () => {
+      m.off('click', onClick);
+      marker?.remove();
+    };
+  }, [refs, hasPick, initialLat, initialLng]);
 
   return (
     <div

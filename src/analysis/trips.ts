@@ -139,6 +139,8 @@ export type Trip = {
    * 答えは answers に入り、答えたあとも true のまま（答えたかは answers で見る）
    */
   needsAnswer: boolean;
+  /** 同じ道の答えから自動で決めた種類（本人が答えた同じ道で、同じ答えが2回続いたとき）。src/analysis/route-memory.ts */
+  autoAnswer?: 'car' | 'transit';
   /** 運転の中で止まって待っていた時間（分）と、その場所 */
   waitMin: number;
   waits: TripWait[];
@@ -624,7 +626,7 @@ export type HomeCandidate = LatLng & {
 const HOME_APART_M = 300;
 
 /**
- * 家の候補：夜（20時〜翌7時）に止まっていた点が多い場所から順に、最大 max か所。
+ * 家の候補：夜（20時〜翌7時）に止まっていた場所を、夜にいた日数の多い順に、最大 max か所。
  * 約100m四方のます目で数え、いちばん多います目から300m以内の点をまとめて1か所にする。
  */
 export function estimateHomeCandidates(points: LocationPoint[], max = 3): HomeCandidate[] {
@@ -637,8 +639,11 @@ export function estimateHomeCandidates(points: LocationPoint[], max = 3): HomeCa
     // 0〜7時は前の日の夜として数える
     rest.push({ p, night: Math.floor((jst - 7 * 3600000) / 86400000) });
   }
-  const out: HomeCandidate[] = [];
-  while (out.length < max && rest.length >= 3) {
+  // まず夜にいた場所をまとめ（多めに作る）、そのあと「夜にいた日数」の多い順に並べる。
+  // 点の数では決めない：iPhone は動かないと位置を知らせないので、家にいる夜は点が少なく、
+  // 店の中などで一晩過ごすと、位置のぶれで点が増えて家を上回ってしまうため
+  const found: (HomeCandidate & { points: number })[] = [];
+  while (found.length < max * 2 && rest.length >= 3) {
     const cells = new Map<string, LocationPoint[]>();
     for (const { p } of rest) {
       const key = `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`;
@@ -651,10 +656,13 @@ export function estimateHomeCandidates(points: LocationPoint[], max = 3): HomeCa
     if (best.length < 3) break;
     const c = center(best);
     const near = rest.filter((r) => distanceM(r.p, c) < HOME_APART_M);
-    out.push({ ...center(near.map((r) => r.p)), nights: new Set(near.map((r) => r.night)).size });
+    found.push({ ...center(near.map((r) => r.p)), nights: new Set(near.map((r) => r.night)).size, points: near.length });
     rest = rest.filter((r) => distanceM(r.p, c) >= HOME_APART_M);
   }
-  return out;
+  return found
+    .sort((x, y) => y.nights - x.nights || y.points - x.points)
+    .slice(0, max)
+    .map(({ points: _points, ...c }) => c);
 }
 
 /**

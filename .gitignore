@@ -44,3 +44,6 @@ example
 
 # OpenStreetMap から取り出した元のデータ（scripts/fetch-osm-geo.mjs）
 .cache/
+
+# 充電設備・補助金・CO2 の元データ（再配布が禁止されたデータを含むので入れない）
+ev-data/

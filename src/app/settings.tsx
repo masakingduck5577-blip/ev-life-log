@@ -38,21 +38,26 @@ export default function SettingsScreen() {
           ))}
         </View>
       </Section>
-      {answers.homeConfirmed != null ? (
-        <Section title="家の場所" icon={{ sf: 'house', md: 'home' }}>
-          <ThemedText color="sub">
-            {answers.homeConfirmed ? '家の場所は決まっています。' : '家の場所は「分からない」にしています。'}
-          </ThemedText>
+      <Section title="家の場所" icon={{ sf: 'house', md: 'home' }}>
+        <ThemedText color="sub">
+          {answers.homeConfirmed === true
+            ? '家の場所は決まっています（固定）。'
+            : answers.homeConfirmed === false
+              ? '家の場所は「家はない」にしています。'
+              : 'まだ決めていません（夜に長くいた場所を候補にしています）。'}
+        </ThemedText>
+        <Button label="地図で選ぶ" variant="secondary" onPress={() => router.push('/home-picker')} />
+        {answers.homeConfirmed != null ? (
           <Button
-            label="家の場所を選び直す"
+            label="候補から選び直す"
             variant="secondary"
             onPress={() => {
               void actions.answerHome(null);
               router.navigate('/');
             }}
           />
-        </Section>
-      ) : null}
+        ) : null}
+      </Section>
       <CityPicker value={settings.city} onChange={(city) => void actions.updateSettings({ city })} />
       <SettingsForm carType={car} value={settings} onChange={(p) => void actions.updateSettings(p)} />
       <Section title="このアプリについて" icon={{ sf: 'info.circle', md: 'info' }}>

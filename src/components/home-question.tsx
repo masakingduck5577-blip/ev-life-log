@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -24,7 +25,8 @@ export function HomeQuestion({ candidates }: { candidates: HomeCandidate[] }) {
 
   const choose = (i: number) => {
     const c = candidates[i];
-    void actions.answerHome(true, i === 0 ? null : { lat: c.lat, lng: c.lng });
+    // 選んだ場所を家として固定する（あとで候補が入れ替わっても変わらない）
+    void actions.answerHome(true, { lat: c.lat, lng: c.lng });
   };
 
   if (!picking) {
@@ -82,7 +84,8 @@ export function HomeQuestion({ candidates }: { candidates: HomeCandidate[] }) {
         ))}
       </View>
       <Button label={`候補${selected + 1}を家にする`} onPress={() => choose(selected)} />
-      <Button label="この中にない（家での充電を計算しない）" variant="secondary" onPress={() => void actions.answerHome(false)} />
+      <Button label="地図で選ぶ" variant="secondary" onPress={() => router.push('/home-picker')} />
+      <Button label="家はない（家での充電を計算しない）" variant="secondary" onPress={() => void actions.answerHome(false)} />
     </Section>
   );
 }

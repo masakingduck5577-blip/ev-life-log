@@ -17,4 +17,6 @@ export type RouteMapProps = {
   fitKey?: string;
   /** 地図の内容の説明（読み上げ用） */
   label: string;
+  /** 地図を押して場所を選ぶ（家の場所など）。選んだ場所に家の印を出す */
+  pick?: { initial: LatLng | null; onPick: (p: LatLng) => void };
 };

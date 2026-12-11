@@ -529,7 +529,7 @@ class RecordingEngine {
     await this.saveAnswers({ ...this.snapshot.answers, charges });
   }
 
-  /** 家の場所の答え。at：候補から選んだ場所（1番目の候補のときは省く） */
+  /** 家の場所の答え。at：家として固定する場所（候補から選んだ場所、または地図で選んだ場所） */
   async answerHome(confirmed: boolean | null, at?: LatLng | null) {
     await this.saveAnswers({ ...this.snapshot.answers, homeConfirmed: confirmed, homeAt: confirmed ? (at ?? null) : null });
   }

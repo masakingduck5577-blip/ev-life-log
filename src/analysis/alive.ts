@@ -71,9 +71,9 @@ export function countedDayStarts(startedAt: number, until: number, marks: AliveM
   return all.filter((d) => counted.has(d));
 }
 
-/** 確かめてほしい移動（電車・バスかも など）のうち、まだ答えていないもの */
+/** 確かめてほしい移動（電車・バスかも など）のうち、まだ答えていないもの（同じ道の答えから自動で決めたものは除く） */
 export function tripsToCheck(trips: Trip[], answers: Answers): Trip[] {
-  return trips.filter((t) => t.needsAnswer && answers.trips?.[t.id] == null);
+  return trips.filter((t) => t.needsAnswer && answers.trips?.[t.id] == null && t.autoAnswer == null);
 }
 
 /** 確認が必要な日か（確かめてほしい移動に、まだ答えていない） */

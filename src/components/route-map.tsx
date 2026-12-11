@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
@@ -16,7 +16,10 @@ const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist';
  * 地図（スマホ）：WebView の中で、ブラウザ版と同じ Leaflet ＋ 地理院タイルを出す。
  * 地図の部品を新しく入れずに済み、見た目もブラウザ版とそろう。地図を見るにはネットにつながっている必要がある。
  */
-export function RouteMap({ paths = [], markers = [], height = 260, label }: RouteMapProps) {
+export function RouteMap({ paths = [], markers = [], height = 260, label, pick }: RouteMapProps) {
+  const pickEnabled = pick != null;
+  // はじめの場所は最初の1回だけ使う（選び直しても地図を読み込み直さない）
+  const [pickStart] = useState(() => pick?.initial ?? null);
   const html = useMemo(() => {
     const data = {
       paths: paths.map((p) => ({ latlngs: p.points.map((q) => [q.lat, q.lng]), style: LINE[p.kind] })),
@@ -29,9 +32,11 @@ export function RouteMap({ paths = [], markers = [], height = 260, label }: Rout
         size: PIN[m.kind].size,
         fit: m.kind === 'home' || m.kind === 'stop' || paths.length === 0,
       })),
+      // 地図を押して場所を選ぶとき：はじめの場所（なければ null）と、家の印
+      pick: pickEnabled ? { initial: pickStart ? [pickStart.lat, pickStart.lng] : null, html: pinHtml('home'), size: PIN.home.size } : null,
     };
     return buildHtml(data);
-  }, [paths, markers]);
+  }, [paths, markers, pickEnabled, pickStart]);
   // 中身が同じなら同じものを渡す（地図を読み込み直さない）
   const source = useMemo(() => ({ html }), [html]);
 
@@ -42,6 +47,15 @@ export function RouteMap({ paths = [], markers = [], height = 260, label }: Rout
         source={source}
         style={styles.web}
         scrollEnabled={false}
+        // 地図を押して選んだ場所を受け取る
+        onMessage={(e) => {
+          try {
+            const msg = JSON.parse(e.nativeEvent.data) as { type?: string; lat?: number; lng?: number };
+            if (msg.type === 'pick' && typeof msg.lat === 'number' && typeof msg.lng === 'number') pick?.onPick({ lat: msg.lat, lng: msg.lng });
+          } catch {
+            // 地図からの知らせでなければ何もしない
+          }
+        }}
         // 出典のリンクなどは、地図の中ではなく Safari で開く
         onShouldStartLoadWithRequest={(req) => {
           if (req.navigationType === 'click') {
@@ -94,6 +108,16 @@ function buildHtml(data: unknown): string {
   });
   if (bounds.length === 1) map.setView(bounds[0], 14);
   else if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds), { padding: [24, 24], maxZoom: 15 });
+  // 地図を押して場所を選ぶ：押した所に家の印を置き、アプリに場所を知らせる
+  if (data.pick) {
+    var picon = L.divIcon({ className: '', iconSize: [data.pick.size, data.pick.size], iconAnchor: [data.pick.size / 2, data.pick.size / 2], html: data.pick.html });
+    var pm = data.pick.initial ? L.marker(data.pick.initial, { icon: picon }).addTo(map) : null;
+    if (data.pick.initial) map.setView(data.pick.initial, 16);
+    map.on('click', function (e) {
+      if (pm) pm.setLatLng(e.latlng); else pm = L.marker(e.latlng, { icon: picon }).addTo(map);
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'pick', lat: e.latlng.lat, lng: e.latlng.lng }));
+    });
+  }
 })();
 </script>
 </body></html>`;

@@ -110,7 +110,9 @@ function TripRow({
   answer: 'car' | 'transit' | null;
   onAnswer: (v: 'car' | 'transit' | null) => void;
 }) {
-  const asking = t.needsAnswer && answer == null;
+  // 同じ道で同じ答えが2回続いていれば、聞かずにその答えにしている
+  const auto = answer == null ? t.autoAnswer : undefined;
+  const asking = t.needsAnswer && answer == null && auto == null;
   const label = driving ? '運転中' : asking ? `${t.guess === 'car' ? '電車' : TRIP_LABEL[t.guess]}かも` : TRIP_LABEL[t.kind];
   return (
     <View style={[styles.trip, asking && styles.tripAsk]}>
@@ -123,7 +125,14 @@ function TripRow({
         </ThemedText>
         <ThemedText type="bold">{t.distanceKm < 10 ? t.distanceKm.toFixed(1) : Math.round(t.distanceKm)}km</ThemedText>
       </View>
-      {asking ? (
+      {auto ? (
+        <View style={styles.autoRow}>
+          <ThemedText type="note" color="sub" style={{ flex: 1 }}>
+            同じ道の前の答えから「{auto === 'car' ? '車' : '車ではない'}」にしました
+          </ThemedText>
+          <Button label="ちがう" variant="secondary" onPress={() => onAnswer(auto === 'car' ? 'transit' : 'car')} />
+        </View>
+      ) : asking ? (
         <>
           <View style={styles.ask}>
             <View style={styles.askMark}>
@@ -244,6 +253,11 @@ const styles = StyleSheet.create({
   },
   tripTime: {
     width: 116,
+  },
+  autoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
   ask: {
     flexDirection: 'row',

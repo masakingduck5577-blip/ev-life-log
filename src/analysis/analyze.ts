@@ -9,6 +9,7 @@ import type { LocationPoint } from '@/location/source';
 
 import { calcEv, type EvInput, type EvResult } from './ev';
 import { distanceM, nearBox, type LatLng } from './geo';
+import { applyRouteMemory } from './route-memory';
 import { detectStops, detectTrips, addStopCandidates, estimateHomeCandidates, type HomeCandidate, type Stop, type Trip } from './trips';
 
 /** 充電スポットに止まった：スポットから150m以内に15分以上 */
@@ -21,7 +22,7 @@ export type ChargeAnswer = { charged: boolean; yen?: number | null };
 export type Answers = {
   /** 家の推定を本人が確かめたか（true：はい／false：ちがう） */
   homeConfirmed?: boolean | null;
-  /** 本人が候補から選んだ家の場所（1番目の候補のときは無し） */
+  /** 本人が決めた家の場所（候補から選んだ場所、または地図で選んだ場所）。一度決めたら固定 */
   homeAt?: LatLng | null;
   /** 移動の答え（電車・バスかも → 車だった など） */
   trips?: Record<string, 'car' | 'transit'>;
@@ -76,7 +77,8 @@ export function analyze(
   const first = homeCandidates[0];
   const home =
     answers.homeConfirmed === false ? null : (answers.homeAt ?? (first ? { lat: first.lat, lng: first.lng } : null));
-  const trips = detectTrips(points, answers.trips ?? {});
+  // 同じ道で同じ答えが2回続いたら、まだ答えていない同じ道の移動にも当てはめる
+  const trips = applyRouteMemory(detectTrips(points, answers.trips ?? {}), answers.trips ?? {});
   const stops = detectStops(points, trips, home, until);
   const carTrips = trips.filter((t) => t.kind === 'car');
 
