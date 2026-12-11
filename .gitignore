@@ -47,3 +47,6 @@ example
 
 # 充電設備・補助金・CO2 の元データ（再配布が禁止されたデータを含むので入れない）
 ev-data/
+
+# Claude Code の個人設定
+.claude/settings.local.json

@@ -16,6 +16,7 @@ CLAUDE.md と GEMINI.md はこのファイルを読み込むだけにしてあ�
 ## 技術と置き場所
 - Expo（React Native）+ Expo Router + TypeScript。iPhone を優先。Expo SDK のバージョンは `package.json` の `expo` を見る（下の「Expo について」も読むこと）。
 - Web 用に別のアプリは作らない。同じコードを `npx expo start --web` で見て、iPhone でも確かめる。
+- シミュレーター（Web版）は別のリポジトリ [ev-life-simulator](https://github.com/masakingduck5577-blip/ev-life-simulator)。手元では隣のフォルダ `../ev-life-simulator` に置き、`../ev-life.code-workspace` で両方を開く。コミットと push はリポジトリごとに行う。
 
 | 場所 | 中身 |
 |---|---|
