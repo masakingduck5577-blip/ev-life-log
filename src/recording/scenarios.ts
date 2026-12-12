@@ -1,5 +1,7 @@
 import type { LocationPoint } from '@/location/source';
 
+import { unpackPoints } from './test-data-pack';
+
 /**
  * テストデータのシナリオ（栃木県宇都宮市周辺の架空の1週間）。
  * データは scripts/make-test-data.mjs で作る。詳しくは assets/test/README.md。
@@ -32,7 +34,7 @@ export const SCENARIOS: Scenario[] = [
     carType: 'gas',
     start: WEEK_START,
     available: true,
-    load: () => require('../../assets/test/scenario-a.json') as LocationPoint[],
+    load: () => unpackPoints(require('../../assets/test/scenario-a.json')),
   },
   {
     id: 'B',
@@ -42,7 +44,7 @@ export const SCENARIOS: Scenario[] = [
     carType: 'gas',
     start: WEEK_START,
     available: true,
-    load: () => require('../../assets/test/scenario-a.json') as LocationPoint[],
+    load: () => unpackPoints(require('../../assets/test/scenario-a.json')),
   },
   {
     id: 'C',
@@ -52,7 +54,7 @@ export const SCENARIOS: Scenario[] = [
     carType: 'gas',
     start: WEEK_START,
     available: true,
-    load: () => require('../../assets/test/scenario-c.json') as LocationPoint[],
+    load: () => unpackPoints(require('../../assets/test/scenario-c.json')),
   },
   {
     id: 'D',
@@ -62,7 +64,7 @@ export const SCENARIOS: Scenario[] = [
     carType: 'gas',
     start: WEEK_START,
     available: true,
-    load: () => require('../../assets/test/scenario-d.json') as LocationPoint[],
+    load: () => unpackPoints(require('../../assets/test/scenario-d.json')),
   },
   {
     id: 'E',
@@ -72,7 +74,7 @@ export const SCENARIOS: Scenario[] = [
     carType: 'ownEv',
     start: WEEK_START,
     available: true,
-    load: () => require('../../assets/test/scenario-e.json') as LocationPoint[],
+    load: () => unpackPoints(require('../../assets/test/scenario-e.json')),
   },
   {
     id: 'F',
@@ -82,7 +84,7 @@ export const SCENARIOS: Scenario[] = [
     carType: 'gas',
     start: WEEK_START,
     available: true,
-    load: () => require('../../assets/test/scenario-f.json') as LocationPoint[],
+    load: () => unpackPoints(require('../../assets/test/scenario-f.json')),
   },
   {
     id: 'G',
@@ -92,7 +94,7 @@ export const SCENARIOS: Scenario[] = [
     carType: 'gas',
     start: WEEK_START,
     available: true,
-    load: () => require('../../assets/test/scenario-g.json') as LocationPoint[],
+    load: () => unpackPoints(require('../../assets/test/scenario-g.json')),
   },
 ];
 

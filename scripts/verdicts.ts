@@ -4,7 +4,7 @@
  */
 import { analyze } from '../src/analysis/analyze';
 import { DEFAULT_SETTINGS, toEvInput } from '../src/recording/settings';
-import type { LocationPoint } from '../src/location/source';
+import { unpackPoints } from '../src/recording/test-data-pack';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -19,7 +19,7 @@ const files: Record<string, { file: string; homeEnv: 'have' | 'none' }> = {
 };
 const start = Date.parse('2026-11-16T00:00:00+09:00');
 for (const [id, f] of Object.entries(files)) {
-  const pts = require(`../assets/test/${f.file}.json`) as LocationPoint[];
+  const pts = unpackPoints(require(`../assets/test/${f.file}.json`));
   for (const evKey of [process.argv[2] ?? DEFAULT_SETTINGS.evKey]) {
     const evInput = toEvInput({ ...DEFAULT_SETTINGS, homeEnv: f.homeEnv, evKey });
     const a = analyze(pts, { startedAt: start, days: 7, until: start + 7 * 86400000 - 1, evInput, answers: {} });
