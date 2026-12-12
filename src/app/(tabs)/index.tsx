@@ -7,6 +7,7 @@ import { DayList } from '@/components/day-cards';
 import { HomeQuestion } from '@/components/home-question';
 import { RecordingBadge } from '@/components/recording-badge';
 import { RingCard } from '@/components/ring-card';
+import { ScenarioSelect } from '@/components/scenario-select';
 import { InfoBox } from '@/components/info-box';
 import {
   BatterySection,
@@ -72,6 +73,8 @@ export default function RecordScreen() {
               {snapshot.error}
             </InfoBox>
           ) : null}
+
+          <ScenarioSelect />
 
           {result && result.analysis.carTripCount > 0 ? (
             <>

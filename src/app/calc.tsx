@@ -1,9 +1,8 @@
-import { router } from 'expo-router';
-import { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { seasonCompare } from '@/analysis/analyze';
-import { averageKmPerKwh, formatTimes, HOME_MIN_PARK_MIN, TANK_L, type EvResult } from '@/analysis/ev';
+import { formatTimes, HOME_MIN_PARK_MIN, TANK_L, type EvResult } from '@/analysis/ev';
 import { DEFAULT_CALC, MODEL_VERSION } from '@/analysis/model';
 import { Button } from '@/components/button';
 import { InfoBox } from '@/components/info-box';
@@ -39,7 +38,9 @@ export default function CalcScreen() {
   const result = useAnalysis();
   const { settings } = useRecording();
   const actions = useRecordingActions();
-  const seasons = useMemo(() => (result ? seasonCompare(result.analysis, result.evInput) : []), [result]);
+  // ?part=elec などで、はじめに開く計算を決められる
+  const params = useLocalSearchParams<{ part?: string }>();
+  const [part, setPart] = useState<PartKey>(PARTS.some((x) => x.key === params.part) ? (params.part as PartKey) : 'gas');
   const trial = usingTrial(settings);
   const trialBox = trial ? (
     <InfoBox title="試しに変えた値で計算しています">
@@ -56,7 +57,7 @@ export default function CalcScreen() {
 
   if (!result || result.analysis.carTripCount === 0) {
     return (
-      <Screen title="計算のしかた" back lead="結果の金額や回数を、どう計算しているかを見られます。">
+      <Screen title="計算のしかた" back>
         <InfoBox>車での移動が記録されると、あなたの数字を入れた式が出ます。</InfoBox>
         {trialBox}
         {form}
@@ -165,63 +166,97 @@ export default function CalcScreen() {
     ...(mainMonth != null ? [{ value: fx(fMain / p.evA, 2), tag: tags.season(mainMonth), what: `${mainMonth}月の季節の係数` }] : []),
   ];
 
+  const plans = (['night', 'standard', 'high'] as const).map((k) => `${MODEL.elec.plans[k].label} ${MODEL.elec.plans[k].price}円（${MODEL.elec.plans[k].note}）`);
+  const views: Record<PartKey, React.ReactNode> = {
+    gas: <Part title="ガソリン代" lines={[gasFormula]} terms={gasTerms} />,
+    kwh: (
+      <Part
+        title="走るのに使う電気"
+        lines={kwhLines}
+        terms={kwhTerms}
+        note={months.length > 1 ? '走った月ごとに、その月の係数で計算しています。' : undefined}
+      />
+    ),
+    elec: (
+      <Part
+        title={homeCharge ? '電気代（家と外）' : '電気代（外）'}
+        lines={splitLines}
+        terms={priceTerms}
+        note={[
+          homeCharge ? '使った電気を、外で入れた電池の割合で家と外に分けています。' : '',
+          `自宅の電気料金の目安（${MODEL.elec.area}・${MODEL.elec.refLabel}。燃料費調整 ${MODEL.elec.fuelAdj}円・再エネ賦課金 ${MODEL.elec.renew}円を含め、整数に丸めた値）：${plans.join('／')}。基本料金は含みません。`,
+          `外の充電は ${PARAMS.publicKwhPrice}円/kWh の概算です（各サービスの時間課金の料金ではありません）。`,
+        ]
+          .filter(Boolean)
+          .join('\n')}
+      />
+    ),
+    charge: <Part title="充電の回数" lines={chargeLines} terms={chargeTerms} />,
+    soc: <Part title="電池の残り" lines={socLines} terms={socTerms} note="電池の残りは推定です。車に出る残りとは違うことがあります。" />,
+    diff: (
+      <Part
+        title="燃料代の差"
+        lines={[`ガソリン代 ${formatYen(cost.gas)} − 電気代 ${formatYen(cost.ev)} ＝ ${formatYen(roundYen(cost.gas) - roundYen(cost.ev))}`]}
+        note={`金額は10円単位に丸めています。給油の回数は、${n1(cost.gasLiters)}L ÷ タンク${TANK_L}L で数えています。`}
+      />
+    ),
+    trial: null,
+  };
+
   return (
-    <Screen title="計算のしかた" back lead="結果の金額や回数を、あなたの数字を入れた式で見せます。車の価格や電気の基本料金は含みません。">
+    <Screen title="計算のしかた" back>
       {trialBox}
-
-      <Section title="あなたの結果の計算" icon={{ sf: 'function', md: 'calculate' }}>
-        <ThemedText color="sub">
-          {a.days.length ? `${formatDate(a.days[0].dayStart)}〜${formatDate(last.dayStart)}・${ev.days}日間・${ev.ev.name}で計算` : ''}
-        </ThemedText>
-        <Legend />
-
-        <Part title="ガソリン代" lines={[gasFormula]} terms={gasTerms} />
-        <Part
-          title="走るのに使う電気"
-          lines={kwhLines}
-          terms={kwhTerms}
-          note={months.length > 1 ? '走った月ごとに、その月の係数で計算しています。' : undefined}
-        />
-        <Part
-          title={homeCharge ? '電気代（家と外）' : '電気代（外）'}
-          lines={splitLines}
-          terms={priceTerms}
-          note={homeCharge ? '使った電気を、外で入れた電池の割合で家と外に分けています。' : undefined}
-        />
-        <Part title="充電の回数" lines={chargeLines} terms={chargeTerms} />
-        <Part
-          title="電池の残り"
-          lines={socLines}
-          terms={socTerms}
-          note="電池の残りは推定です。車に出る残りとは違うことがあります。"
-        />
-        <Part
-          title="燃料代の差"
-          lines={[`ガソリン代 ${formatYen(cost.gas)} − 電気代 ${formatYen(cost.ev)} ＝ ${formatYen(roundYen(cost.gas) - roundYen(cost.ev))}`]}
-          note={`金額は10円単位に丸めています。給油の回数は、${n1(cost.gasLiters)}L ÷ タンク${TANK_L}L で数えています。`}
-        />
-      </Section>
-
-      {form}
-
-      <Section title="同じ走り方で季節を変える" icon={{ sf: 'thermometer.medium', md: 'device_thermostat' }}>
-        <ThemedText color="sub">
-          同じ運転・同じ料金のまま、全部の運転を春・夏・冬の月の係数で計算し直しました。ガソリンの燃費は変えていません。
-        </ThemedText>
-        <SeasonCard title="記録した月（実際）" ev={ev} />
-        {seasons.map((s) => (
-          <SeasonCard key={s.month} title={s.label} ev={s.ev} />
-        ))}
-      </Section>
+      <PartButtons value={part} onChange={setPart} />
+      {part === 'trial' ? (
+        form
+      ) : (
+        <Section title={PARTS.find((x) => x.key === part)!.label} icon={{ sf: 'function', md: 'calculate' }}>
+          <ThemedText color="sub">
+            {a.days.length ? `${formatDate(a.days[0].dayStart)}〜${formatDate(last.dayStart)}・${ev.days}日間・${ev.ev.name}で計算` : ''}
+          </ThemedText>
+          <Legend />
+          {views[part]}
+        </Section>
+      )}
 
       <Section title="この計算について" icon={{ sf: 'info.circle', md: 'info' }}>
         <ThemedText type="note" color="sub">
-          {`電費の補正と季節の係数は、萌芽チームが研究を参考に作った実証用の目安です（モデル ${MODEL_VERSION}）。国や Honda が決めた係数・宇都宮での実測・車の性能の保証ではありません。電気の料金の目安は${MODEL.elec.refLabel}（${MODEL.elec.area}）、外の充電は${PARAMS.publicKwhPrice}円/kWh の概算です。`}
+          {`電費の補正と季節の係数は、萌芽チームが研究を参考に作った実証用の目安です（モデル ${MODEL_VERSION}）。国や Honda が決めた係数・宇都宮での実測・車の性能の保証ではありません。車の価格や電気の基本料金は含みません。`}
         </ThemedText>
         <LinkRow title="データの出典" description="メーカー公表値・電力会社の料金・研究" onPress={() => router.push('/data-sources')} />
-        <LinkRow title="料金を変更する" description="あなたの入力（自宅の電気・ガソリン）" onPress={() => router.push('/prices')} />
+        <LinkRow title="ガソリン代・電気料金を変更する" onPress={() => router.push('/prices')} />
       </Section>
     </Screen>
+  );
+}
+
+type PartKey = 'gas' | 'kwh' | 'elec' | 'charge' | 'soc' | 'diff' | 'trial';
+const PARTS: { key: PartKey; label: string }[] = [
+  { key: 'gas', label: 'ガソリン代' },
+  { key: 'kwh', label: '走行電力' },
+  { key: 'elec', label: '電気代' },
+  { key: 'charge', label: '充電回数' },
+  { key: 'soc', label: '電池残量' },
+  { key: 'diff', label: '燃料代の差' },
+  { key: 'trial', label: '係数変更' },
+];
+
+/** どの計算を見るかのボタン（選んでいるものは塗りと ✓ で示す。色だけにしない） */
+function PartButtons({ value, onChange }: { value: PartKey; onChange: (v: PartKey) => void }) {
+  return (
+    <View style={styles.parts} role="radiogroup" aria-label="どの計算を見ますか">
+      {PARTS.map((p) => {
+        const on = p.key === value;
+        return (
+          <Pressable key={p.key} role="radio" aria-checked={on} onPress={() => onChange(p.key)} style={[styles.partBtn, on && styles.partOn]}>
+            <ThemedText type="bold" style={{ color: on ? Colors.onEv : Colors.ink, textAlign: 'center' }}>
+              {on ? '✓ ' : ''}
+              {p.label}
+            </ThemedText>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -307,35 +342,28 @@ function Part({ title, lines, terms, note }: { title: string; lines: string[]; t
   );
 }
 
-function SeasonCard({ title, ev }: { title: string; ev: EvResult }) {
-  const avg = averageKmPerKwh(ev.totalKm, ev.normal.usedKwh);
-  const homeCharge = ev.input.homeEnv !== 'none';
-  const diff = roundYen(ev.cost.gas) - roundYen(ev.cost.ev);
-  return (
-    <View style={styles.season}>
-      <ThemedText type="bold">{title}</ThemedText>
-      <Row label="1kWhで走れる距離" value={avg != null ? `${fx(avg, 2)}km` : '―'} />
-      <Row label="電気代" value={formatYen(ev.cost.ev)} />
-      <Row label="ガソリン代との差" value={`${formatYen(Math.abs(diff))} ${diff >= 0 ? '安い' : '高い'}`} />
-      <Row
-        label="充電の回数"
-        value={homeCharge ? `家 ${ev.normal.homeCharges}回・外 ${ev.normal.publicCharges}回` : `外 約${formatTimes(ev.publicCount)}`}
-      />
-      <Row label="一番減った電池" value={Number.isFinite(ev.normal.minSoc) ? `${Math.round(ev.normal.minSoc)}%` : '―'} />
-    </View>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.row}>
-      <ThemedText style={{ flex: 1 }}>{label}</ThemedText>
-      <ThemedText type="bold">{value}</ThemedText>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
+  parts: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+  },
+  partBtn: {
+    flexGrow: 1,
+    flexBasis: 100,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.two,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    backgroundColor: Colors.panel,
+  },
+  partOn: {
+    backgroundColor: Colors.ev,
+    borderColor: Colors.ev,
+  },
   legend: {
     flexDirection: 'row',
     flexWrap: 'wrap',

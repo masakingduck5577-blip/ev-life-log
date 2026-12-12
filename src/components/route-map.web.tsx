@@ -84,6 +84,7 @@ export function RouteMap({
   layerMarkers,
   onSelectMarker,
   focus,
+  popup,
 }: RouteMapProps) {
   const el = useRef<HTMLDivElement | null>(null);
   const [refs, setRefs] = useState<Refs | null>(null);
@@ -141,6 +142,32 @@ export function RouteMap({
       here.remove();
     };
   }, [refs, focusLat, focusLng, focusKey]);
+
+  // 吹き出し（施設名と Googleマップのリンク）。見えていなければ、そこへ動かす
+  useEffect(() => {
+    if (!refs || !popup) return;
+    const { L, map: m } = refs;
+    const box = document.createElement('div');
+    const t = document.createElement('strong');
+    t.textContent = popup.title;
+    box.appendChild(t);
+    const a = document.createElement('a');
+    a.href = popup.url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = popup.linkLabel;
+    a.style.display = 'block';
+    a.style.marginTop = '6px';
+    a.style.fontWeight = '700';
+    a.style.color = Colors.ev;
+    box.appendChild(a);
+    const ll = L.latLng(popup.lat, popup.lng);
+    if (!m.getBounds().contains(ll)) m.setView(ll, Math.max(m.getZoom(), 14));
+    const p = L.popup({ autoPan: true, offset: [0, -12] }).setLatLng(ll).setContent(box).openOn(m);
+    return () => {
+      m.closePopup(p);
+    };
+  }, [refs, popup]);
 
   // 地図を押して場所を選ぶ：押した所に家の印を置き、場所を知らせる
   const pickRef = useRef(pick);

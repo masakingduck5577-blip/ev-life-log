@@ -26,7 +26,7 @@ const WEEK_START = '2026-11-16T00:00:00+09:00';
 export const SCENARIOS: Scenario[] = [
   {
     id: 'A',
-    title: '通勤＋買い物（家で充電できる）',
+    title: '通勤と買い物（家で充電できる）',
     description: '平日は車で通勤し、帰りにスーパーへ。土曜はバスと電車、日曜は車で買い物。',
     homeEnv: 'have',
     carType: 'gas',
@@ -36,7 +36,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'B',
-    title: '同じ移動（家で充電できない）',
+    title: '通勤と買い物（家で充電できない）',
     description: 'Aと同じ移動で、家に充電設備がない場合。',
     homeEnv: 'none',
     carType: 'gas',
@@ -46,7 +46,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'C',
-    title: '週末に遠出（日光）',
+    title: '週末に日光へ遠出',
     description: '平日は通勤、土曜に日光へ車で出かける（片道約50km）。日曜はバスと電車。',
     homeEnv: 'have',
     carType: 'gas',
@@ -56,7 +56,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'D',
-    title: 'お迎えが多い',
+    title: '駅へのお迎えが多い',
     description: '夕方に駅へお迎え（車の中で10〜20分待つ）が週5回。水曜はバスで通勤。',
     homeEnv: 'have',
     carType: 'gas',

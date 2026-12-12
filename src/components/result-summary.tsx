@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { seasonCompare } from '@/analysis/analyze';
 import { formatTimes, TANK_L } from '@/analysis/ev';
 import { Section } from '@/components/screen';
 import { Colors, Radius, Spacing } from '@/constants/theme';
@@ -13,6 +15,7 @@ import type { AnalysisResult } from '@/recording/use-analysis';
 
 import { Icon } from './icon';
 import { LinkRow } from './link-row';
+import { Segmented } from './segmented';
 import { Select } from './select';
 import { SocChart } from './soc-chart';
 import { ThemedText } from './themed-text';
@@ -21,6 +24,8 @@ import { ThemedText } from './themed-text';
  * 結果（記録タブにそのまま並べる）。記録した日数は何日でもよい。
  * 結果のカード（EVだったら）・あなたの充電代・電池の残り・CO2・ほかの結果への入口
  */
+
+type SeasonKey = 'actual' | `${number}`;
 
 type IconName = { sf: Parameters<typeof Icon>[0]['sf']; md: Parameters<typeof Icon>[0]['md'] };
 
@@ -73,7 +78,11 @@ function EvHeader({ result, own }: { result: AnalysisResult; own?: boolean }) {
  */
 export function EvResultCard({ result }: { result: AnalysisResult }) {
   const actions = useRecordingActions();
-  const ev = result.analysis.ev;
+  // 季節を選ぶと、同じ走り方を代表月（春5月・夏8月・冬1月）の係数で計算し直した結果を出す
+  const [season, setSeason] = useState<SeasonKey>('actual');
+  const seasons = useMemo(() => seasonCompare(result.analysis, result.evInput), [result]);
+  const picked = season === 'actual' ? null : seasons.find((s) => String(s.month) === season);
+  const ev = picked?.ev ?? result.analysis.ev;
   const homeCharge = result.evInput.homeEnv !== 'none';
   // 差は、画面に出す2つの金額（10円単位）から出す（見かけの10円のずれを出さない）
   const diff = roundYen(ev.cost.gas) - roundYen(ev.cost.ev);
@@ -91,6 +100,17 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
         valueSuffix="だったら"
         onChange={(evKey) => void actions.updateSettings({ evKey })}
       />
+      <Segmented<SeasonKey>
+        label="季節"
+        options={[{ value: 'actual', title: '記録' }, ...seasons.map((s) => ({ value: String(s.month) as SeasonKey, title: s.label.replace(/（(\d+)月）/, '$1月') }))]}
+        value={season}
+        onChange={setSeason}
+      />
+      {picked ? (
+        <ThemedText type="note" color="sub">
+          同じ走り方で、全部の運転を{picked.month}月の電費で計算し直しました（ガソリンの燃費は同じ）。
+        </ThemedText>
+      ) : null}
       <View style={styles.verdictBox}>
         <Icon sf={ok ? 'checkmark' : 'exclamationmark.circle'} md={ok ? 'check' : 'error'} size={22} color={Colors.navy} />
         <ThemedText type="bold" style={styles.verdictText}>
@@ -141,11 +161,11 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
   );
 }
 
-/** 金額の近くに出す入口：料金を変更する */
+/** 金額の近くに出す入口：ガソリン代・電気料金を変更する */
 function CalcLinks() {
   return (
     <View style={styles.calcLinks}>
-      <LinkRow title="料金を変更する" description="自宅の電気・ガソリン" onPress={() => router.push('/prices')} />
+      <LinkRow title="ガソリン代・電気料金を変更する" onPress={() => router.push('/prices')} />
     </View>
   );
 }
@@ -419,10 +439,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     maxWidth: '100%',
   },
-  calcLinks: {
-    borderTopWidth: 1,
-    borderColor: Colors.line,
-  },
+  calcLinks: {},
   smallLink: {
     flexDirection: 'row',
     alignItems: 'center',

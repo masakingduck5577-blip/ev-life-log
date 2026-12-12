@@ -1,10 +1,11 @@
 import * as Location from 'expo-location';
-import { useMemo, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { chargerKindLabel } from '@/components/labels';
 import { Button } from '@/components/button';
 import { MapLegend } from '@/components/map-legend';
+import { Select } from '@/components/select';
 import { RouteMap } from '@/components/route-map';
 import type { MapMarker, MapView } from '@/components/route-map.types';
 import { Screen, Section } from '@/components/screen';
@@ -126,6 +127,28 @@ export default function MapScreen() {
     return chargerById(selected, center);
   }, [selected, view]);
 
+  // 選んだ施設の吹き出し（施設名と Googleマップ）
+  const popup = useMemo(
+    () =>
+      detail
+        ? {
+            id: detail.id,
+            lat: detail.lat,
+            lng: detail.lng,
+            title: detail.name,
+            url: buildNavUrls(navQueryOf({ name: detail.name, lat: detail.lat, lng: detail.lng, nav: detail.detail?.nav, address: detail.detail?.address })).google,
+            linkLabel: 'Googleマップで開く',
+          }
+        : null,
+    [detail],
+  );
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  /** 一覧から選んだとき：地図で選び、上の地図まで戻る */
+  const pickOnMap = (id: string) => {
+    setSelected(id);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
   const fixedMarkers = useMemo<MapMarker[]>(
     () => (a?.home ? [{ id: 'home', kind: 'home', lat: a.home.lat, lng: a.home.lng, title: '家' }] : []),
     [a],
@@ -146,7 +169,7 @@ export default function MapScreen() {
             : '印を押すと、地図の下に詳しく出ます。';
 
   return (
-    <Screen title="充電マップ" tabs lead="充電スポットと、あなたが車で通った道。">
+    <Screen title="充電マップ" tabs lead="充電スポットと、あなたが車で通った道。" scrollRef={scrollRef}>
       <View style={styles.filters} role="radiogroup" aria-label="充電スポットの種類">
         {FILTERS.map((f) => (
           <Pressable
@@ -162,26 +185,15 @@ export default function MapScreen() {
         ))}
       </View>
       {days.length ? (
-        <ThemedText type="note" color="sub">見る日</ThemedText>
-      ) : null}
-      {days.length ? (
-        <View style={styles.filters} role="radiogroup" aria-label="どの日の経路を見ますか">
-          {[{ key: null as number | null, label: 'すべての日' }, ...days.map((d) => ({ key: d.dayStart as number | null, label: formatShortDate(d.dayStart) }))].map((o) => (
-            <Pressable
-              key={String(o.key)}
-              role="radio"
-              aria-checked={dayKey === o.key}
-              onPress={() => {
-                setDayKey(o.key);
-                setSelected(null);
-              }}
-              style={[styles.chip, dayKey === o.key && styles.chipOn]}>
-              <ThemedText type="note" style={{ fontWeight: 700, color: dayKey === o.key ? Colors.onEv : Colors.ink }}>
-                {o.label}
-              </ThemedText>
-            </Pressable>
-          ))}
-        </View>
+        <Select
+          label="見る日"
+          value={dayKey != null ? String(dayKey) : 'all'}
+          options={[{ value: 'all', label: 'すべての日' }, ...days.map((d) => ({ value: String(d.dayStart), label: formatShortDate(d.dayStart) }))]}
+          onChange={(v) => {
+            setDayKey(v === 'all' ? null : Number(v));
+            setSelected(null);
+          }}
+        />
       ) : null}
       <RouteMap
         label="充電スポットの地図"
@@ -193,6 +205,7 @@ export default function MapScreen() {
         onViewChange={setView}
         onSelectMarker={setSelected}
         focus={focus}
+        popup={popup}
       />
       <Button
         label={here.state === 'busy' ? '今いる場所を調べています' : '今いる場所の近くを探す'}
@@ -201,7 +214,7 @@ export default function MapScreen() {
         icon={<Icon sf="location" md="my_location" size={20} color={Colors.navy} />}
         onPress={() => void findHere()}
       />
-      <HereResult here={here} onSelect={setSelected} />
+      <HereResult here={here} onSelect={pickOnMap} />
       <ThemedText type="note" color="sub" role="status">
         {hint}
       </ThemedText>
@@ -219,7 +232,7 @@ export default function MapScreen() {
           .filter((s) => match(s.charger, filter))
           .slice(0, 10)
           .map(({ charger: c }) => (
-            <Pressable key={c.id} onPress={() => setSelected(c.id)} style={styles.row} role="button" aria-label={`${c.name}の詳しい情報`}>
+            <Pressable key={c.id} onPress={() => pickOnMap(c.id)} style={styles.row} role="button" aria-label={`${c.name}の詳しい情報`}>
               <ThemedText style={{ flex: 1 }}>{c.name}</ThemedText>
               <ThemedText type="note" color="sub">
                 {chargerKindLabel(c)}

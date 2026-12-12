@@ -56,7 +56,7 @@ export default function CostScreen() {
           {input.homeEnv === 'none' ? '家で充電できないので、すべて外の充電で計算しています。' : `家で ${formatYen(cost.evHome)}、外で ${formatYen(cost.evPublic)}。`}
         </ThemedText>
         <Button label="計算のしかたを見る" variant="secondary" onPress={() => router.push('/calc')} />
-        <Button label="料金を変更する" variant="secondary" onPress={() => router.push('/prices')} />
+        <Button label="ガソリン代・電気料金を変更する" variant="secondary" onPress={() => router.push('/prices')} />
       </Section>
 
       <Section title="国の補助金（EV）">

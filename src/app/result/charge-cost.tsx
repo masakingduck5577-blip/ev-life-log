@@ -65,7 +65,7 @@ export default function ChargeCostScreen() {
         {evInput.homeEnv === 'none' ? (
           <ThemedText>・お店の無料充電や、家に充電設備を付ける相談もできます。</ThemedText>
         ) : null}
-        <Button label="料金を変更する" variant="secondary" onPress={() => router.push('/prices')} />
+        <Button label="ガソリン代・電気料金を変更する" variant="secondary" onPress={() => router.push('/prices')} />
       </Section>
     </Screen>
   );

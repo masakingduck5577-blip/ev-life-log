@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { spotsNearRoute } from '@/analysis/analyze';
 import type { Trip } from '@/analysis/trips';
@@ -154,6 +154,9 @@ function TripRow({
   const auto = answer == null ? t.autoAnswer : undefined;
   const asking = t.needsAnswer && answer == null && auto == null;
   const label = driving ? '運転中' : asking ? `${t.guess === 'car' ? '電車' : TRIP_LABEL[t.guess]}かも` : TRIP_LABEL[t.kind];
+  // 車かどうかを確かめる移動は、通った道を地図で見られる（聞いているときは、はじめから開く）
+  const checkable = asking || auto != null || t.needsAnswer || t.guess !== 'car';
+  const [mapOpen, setMapOpen] = useState(asking);
   return (
     <View style={[styles.trip, asking && styles.tripAsk]}>
       <View style={styles.tripHead}>
@@ -165,6 +168,31 @@ function TripRow({
         </ThemedText>
         <ThemedText type="bold">{t.distanceKm < 10 ? t.distanceKm.toFixed(1) : Math.round(t.distanceKm)}km</ThemedText>
       </View>
+      {checkable && t.path.length > 1 ? (
+        <>
+          <Pressable
+            role="button"
+            aria-expanded={mapOpen}
+            onPress={() => setMapOpen((v) => !v)}
+            style={styles.mapToggle}>
+            <ThemedText type="note" style={styles.mapToggleText}>
+              {mapOpen ? '地図を閉じる' : '通った道を地図で確かめる'}
+            </ThemedText>
+          </Pressable>
+          {mapOpen ? (
+            <RouteMap
+              label={`${formatTime(t.start)}からの移動の地図`}
+              fitKey={t.id}
+              height={220}
+              paths={[{ points: t.path, kind: t.kind === 'car' ? 'car' : 'transit' }]}
+              markers={[
+                { id: `${t.id}-from`, kind: 'stop', lat: t.path[0].lat, lng: t.path[0].lng, title: `出発 ${formatTime(t.start)}` },
+                { id: `${t.id}-to`, kind: 'stop', lat: t.path[t.path.length - 1].lat, lng: t.path[t.path.length - 1].lng, title: `到着 ${formatTime(t.end)}` },
+              ]}
+            />
+          ) : null}
+        </>
+      ) : null}
       {auto ? (
         <View style={styles.autoRow}>
           <ThemedText type="note" color="sub" style={{ flex: 1 }}>
@@ -264,6 +292,16 @@ function ChargeQuestion({
 }
 
 const styles = StyleSheet.create({
+  mapToggle: {
+    minHeight: MinTouch,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+  },
+  mapToggleText: {
+    fontWeight: 700,
+    color: Colors.ev,
+    textDecorationLine: 'underline',
+  },
   spotRow: {
     flexDirection: 'row',
     alignItems: 'center',

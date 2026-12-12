@@ -1,13 +1,13 @@
 import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DevPanel } from '@/components/dev-panel';
 import { TestDataBanner } from '@/components/test-data-banner';
 import { Colors } from '@/constants/theme';
 // スマホでは、位置のバックグラウンドのタスクをここで登録する（画面を作る前に必要）
 import '@/location/source';
+import { syncPalette } from '@/lib/palette';
 import { RecordingProvider, useRecording } from '@/recording/recording-context';
 
 const theme = {
@@ -38,7 +38,6 @@ export default function RootLayout() {
               }}
             />
           </BelowBanner>
-          <DevPanel />
         </View>
       </ThemeProvider>
     </RecordingProvider>
@@ -47,7 +46,13 @@ export default function RootLayout() {
 
 /** 帯が上の余白（ノッチ）を使うので、その下の画面には上の余白を足さない */
 function BelowBanner({ children }: { children: ReactNode }) {
-  const { mode, ready } = useRecording();
+  const { mode, ready, onboarded } = useRecording();
+  // テストデータと本当の記録で色を変える（はじめの入力が終わってから。途中で読み込み直さない）
+  useEffect(() => {
+    if (!ready || !onboarded) return;
+    const t = setTimeout(() => syncPalette(mode), 600);
+    return () => clearTimeout(t);
+  }, [ready, onboarded, mode]);
   const insets = useSafeAreaInsets();
   const bannerShown = ready && mode === 'test';
   return (

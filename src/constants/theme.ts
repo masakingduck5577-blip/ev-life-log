@@ -8,7 +8,9 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
-export const Colors = {
+import { TEST_PALETTE } from './test-palette';
+
+const BASE = {
   bg: '#F2F5F9', // 背景
   panel: '#FFFFFF', // パネル
   panel2: '#F2F5FA',
@@ -29,7 +31,22 @@ export const Colors = {
   ok: '#13804B',
   okTint: '#E5F5EC',
   hondaCharge: '#CC0000', // Honda Charge の「H」の印だけ
-} as const;
+};
+
+/**
+ * テストデータを表示しているときの色（紺の代わりに赤ピンク。mediumvioletred #C71585 をもとにした）。
+ * テストデータだと一目で分かるようにする。白い背景とのコントラストは 4.5:1 以上。
+ */
+const TEST: Partial<typeof BASE> = {
+  navy: '#8A0F5C',
+  navy2: '#A3126D',
+  ev: '#C71585',
+  evTint: '#FCE8F3',
+  evLight: '#E9B3D2',
+};
+
+export const IS_TEST_PALETTE = TEST_PALETTE;
+export const Colors: typeof BASE = TEST_PALETTE ? { ...BASE, ...TEST } : BASE;
 
 export type ColorName = keyof typeof Colors;
 

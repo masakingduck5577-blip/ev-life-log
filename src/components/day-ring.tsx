@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { Colors } from '@/constants/theme';
+import { Colors, IS_TEST_PALETTE } from '@/constants/theme';
 import { getStore } from '@/storage/store';
 
 import { ThemedText } from './themed-text';
@@ -13,9 +13,9 @@ const FULL_DAYS = 7;
 const GROW_MS = 600;
 /** まだの部分 */
 const EMPTY = '#E7EDF6';
-/** 伸びた部分の色：始まり（上）は薄い紺、進むほど紺 */
-const FROM = [0x9e, 0xb6, 0xdc];
-const TO = [0x0a, 0x25, 0x40];
+/** 伸びた部分の色：始まり（上）は薄い紺、進むほど紺（テストデータのときは赤ピンク） */
+const FROM = IS_TEST_PALETTE ? [0xe9, 0xb3, 0xd2] : [0x9e, 0xb6, 0xdc];
+const TO = IS_TEST_PALETTE ? [0x8a, 0x0f, 0x5c] : [0x0a, 0x25, 0x40];
 /** 円に沿ったグラデーションの代わりに並べる短い円弧の数（1周分） */
 const STEPS = 72;
 

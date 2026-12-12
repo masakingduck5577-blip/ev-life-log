@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,16 +26,19 @@ type ScreenProps = {
   footer?: ReactNode;
   /** 下のタブがある画面。スマホでは、タブの高さの分だけ下に余白を足す（タブに隠れないように） */
   tabs?: boolean;
+  /** 中身のスクロールを外から動かす（一覧から選んだとき、上の地図へ戻るなど） */
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
   children?: ReactNode;
 };
 
 /** 画面の共通の枠：見出し・説明・中身（縦にスクロール） */
-export function Screen({ title, lead, onTitlePress, back, backLabel, onBack, footer, tabs, headerRight, children }: ScreenProps) {
+export function Screen({ title, lead, onTitlePress, back, backLabel, onBack, footer, tabs, headerRight, scrollRef, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const heading = <ThemedText type="title">{title}</ThemedText>;
   return (
     <View style={[styles.safe, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.scroll,
           tabs && Platform.OS !== 'web' ? { paddingBottom: Spacing.five + BottomTabInset + insets.bottom } : null,

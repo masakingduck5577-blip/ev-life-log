@@ -30,4 +30,6 @@ export type RouteMapProps = {
   onSelectMarker?: (id: string) => void;
   /** 地図をこの場所に合わせ、「今いる場所」の印を出す。key が変わるたびに合わせ直す */
   focus?: (LatLng & { key: number }) | null;
+  /** 地図の上に出す吹き出し（施設名と Googleマップのリンク）。見えていなければ、そこへ動かす */
+  popup?: (LatLng & { id: string; title: string; url: string; linkLabel: string }) | null;
 };

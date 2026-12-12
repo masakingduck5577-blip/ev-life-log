@@ -19,7 +19,7 @@ const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist';
 /** 地図のページに渡す印の形 */
 const pinData = (m: MapMarker) => ({ id: m.id, lat: m.lat, lng: m.lng, title: m.title, detail: m.detail ?? '', html: pinHtml(m.kind), size: PIN[m.kind].size });
 
-export function RouteMap({ paths = [], markers = [], height = 260, label, pick, onViewChange, layerMarkers, onSelectMarker, focus }: RouteMapProps) {
+export function RouteMap({ paths = [], markers = [], height = 260, label, pick, onViewChange, layerMarkers, onSelectMarker, focus, popup }: RouteMapProps) {
   const webRef = useRef<ComponentRef<typeof WebView>>(null);
   // 見えている範囲に合わせた印（充電スポット）は、ページを作り直さずに入れ替える
   const liveJson = useMemo(() => JSON.stringify((layerMarkers ?? []).map(pinData)).replace(/</g, '\\u003c'), [layerMarkers]);
@@ -45,6 +45,15 @@ export function RouteMap({ paths = [], markers = [], height = 260, label, pick, 
     focusSent.current = false;
     pushFocus();
   }, [focus, pushFocus]);
+  // 吹き出し（施設名と Googleマップのリンク）。ページを読み込み直したときは、もう一度渡す
+  const popupRef = useRef<string>('null');
+  const pushPopup = useCallback(() => {
+    webRef.current?.injectJavaScript(`window.__popup && window.__popup(${popupRef.current});true;`);
+  }, []);
+  useEffect(() => {
+    popupRef.current = JSON.stringify(popup ?? null).replace(/</g, '\\u003c');
+    pushPopup();
+  }, [popup, pushPopup]);
   const pickEnabled = pick != null;
   // はじめの場所は最初の1回だけ使う（選び直しても地図を読み込み直さない）
   const [pickStart] = useState(() => pick?.initial ?? null);
@@ -87,6 +96,7 @@ export function RouteMap({ paths = [], markers = [], height = 260, label, pick, 
               pushLive();
               pushFocus();
             }
+            if (msg.type === 'ready') pushPopup();
             if (msg.type === 'select' && typeof msg.id === 'string') onSelectMarker?.(msg.id);
             if (msg.type === 'pick' && typeof msg.lat === 'number' && typeof msg.lng === 'number') pick?.onPick({ lat: msg.lat, lng: msg.lng });
           } catch {
@@ -168,10 +178,32 @@ function buildHtml(data: unknown): string {
     here = L.marker([f.lat, f.lng], { icon: hicon, title: '今いる場所' }).addTo(map);
     map.setView([f.lat, f.lng], 14);
   };
+  // 吹き出し（アプリから渡される）。リンクを押すと、アプリが Googleマップを開く
+  var pop = null;
+  window.__popup = function (p) {
+    if (pop) { map.closePopup(pop); pop = null; }
+    if (!p) return;
+    var box = document.createElement('div');
+    var t = document.createElement('strong');
+    t.textContent = p.title;
+    box.appendChild(t);
+    var a = document.createElement('a');
+    a.href = p.url;
+    a.textContent = p.linkLabel;
+    a.style.display = 'block';
+    a.style.marginTop = '6px';
+    a.style.fontWeight = '700';
+    a.style.color = ${JSON.stringify(Colors.ev)};
+    box.appendChild(a);
+    var ll = L.latLng(p.lat, p.lng);
+    if (!map.getBounds().contains(ll)) map.setView(ll, Math.max(map.getZoom(), 14));
+    pop = L.popup({ autoPan: true, offset: [0, -12] }).setLatLng(ll).setContent(box).openOn(map);
+  };
   map.on('moveend', report);
   if (bounds.length === 1) map.setView(bounds[0], 14);
   else if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds), { padding: [24, 24], maxZoom: 15 });
   report();
+  post({ type: 'ready' });
   // 地図を押して場所を選ぶ：押した所に家の印を置き、アプリに場所を知らせる
   if (data.pick) {
     var picon = L.divIcon({ className: '', iconSize: [data.pick.size, data.pick.size], iconAnchor: [data.pick.size / 2, data.pick.size / 2], html: data.pick.html });

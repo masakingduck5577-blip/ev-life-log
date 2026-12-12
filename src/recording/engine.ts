@@ -91,6 +91,19 @@ function endOfTestData(start: number) {
   return jstMidnight(start) + TEST_DATA_DAYS * DAY_MS;
 }
 
+/** 日本時間の ISO 8601（例：2026-11-16T07:50:05+09:00）。テストデータと同じ書き方 */
+function toJstIso(ms: number): string {
+  return new Date(ms + 9 * 3600000).toISOString().replace(/\.\d{3}Z$/, '+09:00');
+}
+
+/**
+ * テストデータの日付を、今日から遡った7日間（昨日まで）にずらす。日単位でずらす（時刻はそのまま）。
+ * 曜日は元のデータと変わることがある（シナリオの説明の曜日とは合わないことがある）。
+ */
+export function testDataShift(scenarioStart: number, now = Date.now()): number {
+  return jstMidnight(now) - TEST_DATA_DAYS * DAY_MS - jstMidnight(scenarioStart);
+}
+
 class RecordingEngine {
   private store = getStore();
   private listeners = new Set<() => void>();
@@ -247,14 +260,14 @@ class RecordingEngine {
   private async setUpTest() {
     let scenario = getScenario(this.snapshot.scenarioId);
     if (!scenario.available || !scenario.load) scenario = getScenario(DEFAULT_SCENARIO);
-    this.data = scenario.load!();
+    // 今日から遡った7日間にずらし、いつも7日分そろった結果を見せる（早送りや日付の操作はしない）
+    const shift = testDataShift(Date.parse(scenario.start));
+    this.data = scenario.load!().map((p) => ({ ...p, t: toJstIso(Date.parse(p.t) + shift) }));
 
-    const start = Date.parse(scenario.start);
+    const start = Date.parse(scenario.start) + shift;
     const end = endOfTestData(start);
-    const saved = await this.store.getSetting<SavedTestClock>(KEYS.testClock);
-    const resume = saved && saved.scenarioId === scenario.id ? saved : null;
-    const speed: PlaybackSpeed = resume?.speed ?? 60;
-    const simTime = resume?.simTime ?? start + DAY_START_OFFSET;
+    const speed: PlaybackSpeed = 'instant';
+    const simTime = end;
 
     const clock = createSimClock({ start, end, rate: 0 });
     this.simClock = clock;
@@ -287,7 +300,9 @@ class RecordingEngine {
     const upTo = this.data.filter((p) => Date.parse(p.t) <= now);
     const dataset = this.dataset;
     const stored = await this.store.countPoints(dataset);
-    if (stored !== upTo.length) {
+    // 日付をずらしたので、件数が同じでも時刻が違えば入れ直す
+    const savedFirst = stored ? (await this.store.getPoints(dataset))[0]?.t : undefined;
+    if (stored !== upTo.length || savedFirst !== upTo[0]?.t) {
       await this.store.clearPoints(dataset);
       await this.store.addPoints(dataset, upTo);
     }
@@ -421,7 +436,7 @@ class RecordingEngine {
     this.set({ onboarded: false });
     if (this.snapshot.mode === 'test') {
       this.simClock?.setRate(0);
-      await this.rebuildTestPoints(Date.parse(getScenario(this.snapshot.scenarioId).start) + DAY_START_OFFSET);
+      await this.rebuildTestPoints(this.snapshot.endsAt ?? Date.now());
     } else {
       await this.source?.stop();
       await stopReminders();

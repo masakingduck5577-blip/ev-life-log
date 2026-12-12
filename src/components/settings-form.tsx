@@ -8,7 +8,6 @@ import { usingTrial, type CarType, type ElecPlan, type UserSettings } from '@/re
 
 import { Choice } from './button';
 import { Icon } from './icon';
-import { InfoBox } from './info-box';
 import { Segmented } from './segmented';
 import { ThemedText } from './themed-text';
 
@@ -120,33 +119,19 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
   );
 }
 
-/** 料金（自宅の電気・ガソリン）。結果の「料金を変更する」と設定画面で使う。全員が変えられる */
-export function PriceForm({ value, onChange }: Pick<Props, 'value' | 'onChange'>) {
-  const m = value.migration;
+/**
+ * 料金（自宅の電気料金の選択と、ガソリン代の入力だけ）。設定画面と「ガソリン代・電気料金を変更する」で使う。
+ * 料金の詳しい説明は「データについて」と「計算のしかた」に書く。plain：項目の下の「〜に使います」も出さない
+ */
+export function PriceForm({ value, onChange, plain }: Pick<Props, 'value' | 'onChange'> & { plain?: boolean }) {
   return (
     <View style={styles.form}>
-      {m ? (
-        <InfoBox title="料金と計算のしかたを新しくしました">
-          {`自宅の電気：${m.fromHomePrice}円/kWh → ${m.toHomePrice}円/kWh（${m.at}）。電費は${m.toModel}に変えました（前は${m.fromModel}）。入れていた燃費は「ふだんの実燃費」として使っています。`}
-        </InfoBox>
-      ) : null}
       {usingTrial(value) ? (
-        <InfoBox title="試しに変えた値を使っています">
-          「計算のしかた」の画面で前提の数値を変えています。そちらの値が、ここで選んだ料金より先に使われます。「計算のしかた」の「元に戻す」で戻せます。
-        </InfoBox>
+        <ThemedText type="note" color="sub">「計算のしかた」で試しに変えた値のほうを使っています。</ThemedText>
       ) : null}
-      <Group
-        title="自宅の電気料金"
-        hint={`${MODEL.elec.area}・${MODEL.elec.refLabel}の単価を整数に丸めた目安です。基本料金の変化や、段階をまたぐ正確な請求額は含みません。`}
-        uses="電気代（家で充電した分）の計算に使います">
+      <Group title="自宅の電気料金" hint="東京電力 関東エリアの料金を参考にした目安です" uses={plain ? undefined : '電気代（家で充電した分）の計算に使います'}>
         {PLANS.map((p) => (
-          <Choice
-            key={p.value}
-            title={p.title}
-            description={p.note}
-            selected={value.elecPlan === p.value}
-            onPress={() => onChange({ elecPlan: p.value })}
-          />
+          <Choice key={p.value} title={p.title} selected={value.elecPlan === p.value} onPress={() => onChange({ elecPlan: p.value })} />
         ))}
         {value.elecPlan === 'custom' ? (
           <NumberField
@@ -157,24 +142,15 @@ export function PriceForm({ value, onChange }: Pick<Props, 'value' | 'onChange'>
             onChange={(n) => onChange({ elecPrice: n })}
           />
         ) : null}
-        {value.homeEnv === 'none' ? (
-          <ThemedText type="note" color="sub">
-            家で充電できない設定なので、自宅の電気代は0円です（外の充電で計算します）。
-          </ThemedText>
-        ) : null}
       </Group>
-      <Group title="ガソリン代" uses="ガソリン代の計算に使います">
+      <Group title="ガソリン代" uses={plain ? undefined : 'ガソリン代の計算に使います'}>
         <NumberField
           label="ガソリン（円/L）"
-          hint="固定の試算値です"
           value={value.gasPrice}
           placeholder={String(PARAMS.gasPrice)}
           onChange={(n) => onChange({ gasPrice: n ?? PARAMS.gasPrice })}
         />
       </Group>
-      <ThemedText type="note" color="sub">
-        {`外での充電は、${PARAMS.publicKwhPrice}円/kWh の概算で計算します（各サービスの時間課金の料金ではありません）。`}
-      </ThemedText>
     </View>
   );
 }
