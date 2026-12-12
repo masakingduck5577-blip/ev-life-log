@@ -237,7 +237,7 @@ export function HomeChargeCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
           ? { bg: Colors.emptyTint, fg: Colors.empty }
           : { bg: Colors.evTint, fg: Colors.navy };
   return (
-    <MemoCard title="家での充電" a4={a4} style={a4 ? { flex: 1 } : undefined}>
+    <MemoCard title="家での充電" a4={a4} style={a4 ? styles.fillA4 : undefined}>
       {/* 判定（記録タブの結果と同じ言葉と色。足りる＝緑・ぎりぎり＝黄・足りない＝赤） */}
       <View style={[styles.verdict, { backgroundColor: tone.bg }, a4 && { minHeight: 36, paddingVertical: 6 }]}>
         {lv === 'ok' ? <Check size={a4 ? 16 : 20} color={tone.fg} /> : <Alert size={a4 ? 16 : 20} color={tone.fg} />}
@@ -270,7 +270,7 @@ export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
   const small = a4 ? { fontSize: 12, lineHeight: 18 } : undefined;
   if (m.ownEv && m.own) {
     return (
-      <MemoCard a4={a4} style={a4 ? { flex: 1 } : undefined}>
+      <MemoCard a4={a4} style={a4 ? styles.fillA4 : undefined}>
         <View style={styles.center}>
           <ThemedText type="note" color="sub" style={small}>
             あなたの充電代（{m.days}日間）
@@ -290,7 +290,7 @@ export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
   }
   if (!m.cost.show) {
     return (
-      <MemoCard a4={a4} style={a4 ? { flex: 1 } : undefined}>
+      <MemoCard a4={a4} style={a4 ? styles.fillA4 : undefined}>
         <View style={[styles.center, { flex: 1, justifyContent: 'center' }]}>
           <ThemedText type="bold" style={[{ color: Colors.navy, textAlign: 'center' }, a4 && { fontSize: 13, lineHeight: 19 }]}>
             家で充電できる環境があると、EVの結果を見られます
@@ -302,7 +302,7 @@ export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
   const max = Math.max(m.cost.gas, m.cost.ev, 1);
   const year = Math.round(Math.abs(m.cost.yearDiff) / 1000) / 10;
   return (
-    <MemoCard a4={a4} style={a4 ? { flex: 1 } : undefined}>
+    <MemoCard a4={a4} style={a4 ? styles.fillA4 : undefined}>
       <View style={styles.center} accessible accessibilityLabel={`燃料代の差（${m.days}日間）${formatYen(Math.abs(m.cost.diff))}${m.cost.diff >= 0 ? '安い' : '高い'}`}>
         <ThemedText type="note" color="sub" style={small}>
           燃料代の差（{m.days}日間）
@@ -358,7 +358,7 @@ function CompareBar({ title, sub, yen, share, color, a4 }: { title: string; sub:
 
 export function AsksCard({ memo, onToggle, a4 }: { memo: MemoState; onToggle?: (id: string) => void; a4?: boolean }) {
   return (
-    <MemoCard title="気になること" a4={a4} style={a4 ? { flex: 1 } : undefined}>
+    <MemoCard title="気になること" a4={a4} style={a4 ? styles.fillA4 : undefined}>
       <View style={styles.asks}>
         {ASKS.map((q) => {
           const on = !!memo.asks[q.id];
@@ -421,7 +421,7 @@ export const A4_NOTE_BOX = { width: 300, height: 130 };
 
 export function NoteCardA4({ text, size }: { text: string; size: number }) {
   return (
-    <MemoCard title="メモ" a4 style={{ flex: 1 }}>
+    <MemoCard title="メモ" a4 style={styles.fillA4}>
       <View style={styles.noteA4}>
         <ThemedText style={{ fontSize: size, lineHeight: size * 1.7, width: A4_NOTE_BOX.width }}>{text}</ThemedText>
       </View>
@@ -435,7 +435,7 @@ export function UsedValuesCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
   const t = a4 ? { fontSize: 12, lineHeight: 17 } : undefined;
   const n = m.used.length;
   return (
-    <MemoCard title="計算に使った値" badge={n > 0 ? `変えた所 ${n}つ` : undefined} a4={a4} style={a4 ? { flex: 1 } : undefined}>
+    <MemoCard title="計算に使った値" badge={n > 0 ? `変えた所 ${n}つ` : undefined} a4={a4} style={a4 ? styles.fillA4 : undefined}>
       {n === 0 ? (
         <ThemedText style={t}>すべて目安のままです</ThemedText>
       ) : (
@@ -486,6 +486,13 @@ const styles = themed(() =>
     cardA4: {
       padding: 14,
       gap: 6,
+    },
+    /**
+     * A4 で、となりのカードと高さをそろえる。flex: 1 だと iPhone では高さの元が 0 になり、
+     * 中身より枠が小さくなって、下のカードと重なる。中身の高さから広げる（flexGrow）。
+     */
+    fillA4: {
+      flexGrow: 1,
     },
     cardHead: {
       flexDirection: 'row',
