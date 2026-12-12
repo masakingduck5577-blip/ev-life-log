@@ -35,6 +35,11 @@ npm test           # テスト（運転の判定・日数・電池の計算な�
 
 `main` に入ると、Web 版（https://masakingduck5577-blip.github.io/ev-life-log/ ）が数分で新しくなります。iPhone のアプリへの配信（`eas update`）は、伊藤さんが決めて行います。
 
+### `release` ブランチには触らない
+- `release` に push すると、iPhone のビルドから App Store Connect への送信までが自動で走ります（`.eas/workflows/ios-submit.yml`）。EAS の月のビルド回数を使い、TestFlight にビルドが送られます。
+- `release` への push と、`release` に向けたプルリクエストはしないでください。`release` に入れるのは伊藤さんだけです。
+- `main` にも直接 push せず、必ずプルリクエストで出してください。
+
 ## 5. AI に作業させるとき
 - リポジトリのいちばん上で AI を動かすと、`AGENTS.md`（Claude Code は `CLAUDE.md`、Gemini は `GEMINI.md`。どちらも中身は AGENTS.md を読むだけ）を読んで、同じ決まりで作業します。
 - 決まりを変えたいときは、`AGENTS.md` を直すプルリクエストを出してください。
