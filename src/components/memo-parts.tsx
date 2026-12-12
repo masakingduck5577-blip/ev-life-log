@@ -69,6 +69,20 @@ function niceMax(v: number): number {
   return 10 * p;
 }
 
+/**
+ * 距離の数字の位置（文字の下の線の y）。ふだんは棒の上の端のすぐ内側。
+ * 安心ラインと重なるときは、ラインの下に入ればラインの下、入らなければラインの上に置く。
+ */
+export function kmLabelY(barTop: number, bottom: number, lineY: number | null, font: number): number {
+  const y = Math.min(barTop + font + 4, bottom - 4);
+  if (lineY == null) return y;
+  const gap = 3;
+  const overlaps = y - font - gap < lineY && lineY < y + gap;
+  if (!overlaps) return y;
+  const below = lineY + font + gap + 1;
+  return below <= bottom - 4 ? below : lineY - gap - 1;
+}
+
 const PAD_L = 34;
 const PAD_R = 42;
 const PAD_T = 14;
@@ -109,13 +123,24 @@ function Chart({ daily, width, height, a4, battery = true }: { daily: MemoData['
           <Rect key={`b${d.dayStart}`} x={cx(i) - barW / 2} y={top} width={barW} height={Math.max(0, PAD_T + plotH - top)} rx={3} fill={Colors.evLight} />
         );
       })}
-      {daily.map((d, i) => (
-        <SvgText key={`v${d.dayStart}`} x={cx(i)} y={Math.min(yKm(d.km) + font + 4, PAD_T + plotH - 4)} fontSize={font} fontWeight="700" fontFamily={SVG_FONT} textAnchor="middle" fill={Colors.ink}>
-          {String(Math.round(d.km))}
-        </SvgText>
-      ))}
       {/* 安心ライン 20%（赤の点線） */}
       {battery ? <Line x1={PAD_L} x2={width - PAD_R} y1={yPct(20)} y2={yPct(20)} stroke={Colors.safeLine} strokeWidth={1.5} strokeDasharray="5 4" /> : null}
+      {/* 距離の数字。点線と重なるときは点線の下（入らなければ上）へずらし、白いふちで線の上でも読めるようにする */}
+      {daily.map((d, i) => {
+        const y = kmLabelY(yKm(d.km), PAD_T + plotH, battery ? yPct(20) : null, font);
+        const text = String(Math.round(d.km));
+        const common = { x: cx(i), y, fontSize: font, fontWeight: '700' as const, fontFamily: SVG_FONT, textAnchor: 'middle' as const };
+        return (
+          <G key={`v${d.dayStart}`}>
+            <SvgText {...common} fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={3} strokeLinejoin="round">
+              {text}
+            </SvgText>
+            <SvgText {...common} fill={Colors.ink}>
+              {text}
+            </SvgText>
+          </G>
+        );
+      })}
       {socPts.length > 1 ? <Polyline points={socPts.join(' ')} fill="none" stroke={Colors.navy} strokeWidth={2.5} strokeLinejoin="round" /> : null}
       {/* 一番減った電池。0%になった日は赤い丸に「!」 */}
       {daily.map((d, i) =>
