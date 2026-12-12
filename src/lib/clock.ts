@@ -25,14 +25,33 @@ export type SimClock = Clock & {
   dispose(): void;
 };
 
+/** 早送りの時計が進む間隔（テストデータの再生を滑らかに見せるため細かく） */
 const TICK_MS = 250;
+/**
+ * 本当の時計が画面に知らせる間隔。位置の記録には使わない（点の時刻はスマホの位置情報が付ける）。
+ * 画面の「今」（電池のグラフの今の印・運転中の表示・今日の行）と、分析をし直すきっかけに使うので1分ごと。
+ */
+export const REAL_TICK_MS = 60_000;
 
-function createTicker(listeners: Set<() => void>) {
+function createTicker(listeners: Set<() => void>, tickMs = TICK_MS) {
   let timer: ReturnType<typeof setInterval> | null = null;
+  let paused = false;
   return {
     ensure() {
-      if (timer == null && listeners.size > 0) {
-        timer = setInterval(() => listeners.forEach((l) => l()), TICK_MS);
+      if (timer == null && !paused && listeners.size > 0) {
+        timer = setInterval(() => listeners.forEach((l) => l()), tickMs);
+      }
+    },
+    /** アプリが裏にある間は止める。前に戻ったらすぐ知らせて、また動かす */
+    setPaused(next: boolean) {
+      if (paused === next) return;
+      paused = next;
+      if (paused) {
+        if (timer != null) clearInterval(timer);
+        timer = null;
+      } else {
+        listeners.forEach((l) => l());
+        this.ensure();
       }
     },
     stopIfIdle() {
@@ -48,11 +67,17 @@ function createTicker(listeners: Set<() => void>) {
   };
 }
 
-export function createRealClock(): Clock {
+export type RealClock = Clock & {
+  /** アプリが前にあるか。裏にある間は画面に知らせない */
+  setActive(active: boolean): void;
+};
+
+export function createRealClock(): RealClock {
   const listeners = new Set<() => void>();
-  const ticker = createTicker(listeners);
+  const ticker = createTicker(listeners, REAL_TICK_MS);
   return {
     now: () => Date.now(),
+    setActive: (active) => ticker.setPaused(!active),
     subscribe(listener) {
       listeners.add(listener);
       ticker.ensure();

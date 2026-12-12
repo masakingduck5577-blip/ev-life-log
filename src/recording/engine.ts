@@ -6,6 +6,7 @@ import {
   DAY_MS,
   type Clock,
   type PlaybackSpeed,
+  type RealClock,
   type SimClock,
 } from '@/lib/clock';
 import type { AliveMark } from '@/analysis/alive';
@@ -107,7 +108,7 @@ export function testDataShift(scenarioStart: number, now = Date.now()): number {
 class RecordingEngine {
   private store = getStore();
   private listeners = new Set<() => void>();
-  private realClock = createRealClock();
+  private realClock: RealClock = createRealClock();
   private snapshot: RecordingSnapshot = {
     ready: false,
     onboarded: false,
@@ -149,6 +150,12 @@ class RecordingEngine {
   /* ---------- 読む ---------- */
   getSnapshot = () => this.snapshot;
   getServerSnapshot = () => this.initialSnapshot;
+  constructor() {
+    // アプリが裏にある間は、本当の時計を止める（画面の描き直しと分析をしない。位置の記録は止まらない）
+    this.realClock.setActive(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
+    AppState.addEventListener('change', (s) => this.realClock.setActive(s === 'active'));
+  }
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
