@@ -9,10 +9,11 @@
  *   走って減る残り（ポイント）＝ 距離 ÷ 推定航続距離 × 100。始めは100%、安心ラインは20%
  * - 家での充電（実証用の仮定）：家に1時間以上止めたら、止めた時間 × 3kW（コンセント側）で100%まで。
  *   コンセント側の kWh → 電池の% は、0→100%に入る量（電費 × 一充電走行距離）で割って出す
- * - 外での充電（実証用の仮定）：外出中に20%まで減ったら1回と数え、80%まで充電した想定で続ける。
- *   必要な回数の推定で、その場所に充電器がある保証ではない
- * - 費用の配分：走った分の購入電力量を、外で補った割合（外で足した% ÷ 走って減った%）で外と家に分ける。
- *   家で充電できない人は全部外。電池の%とコンセント側の kWh を直接引き算しない
+ * - 外での充電は計算に入れない。家の充電だけで足りないときは0%で止め、0%になったあとに走った距離と、
+ *   足りなかった電気（kWh、コンセント側）を日ごとに数える（その日の距離・運転の回数は今まで通り数える）
+ * - 判定：一度も20%を下回らなければ「足りる」、20%を下回ったが0%にならなければ「ぎりぎり」、0%になった日があれば「足りない」。
+ *   家で充電できない人は判定を出さない（家で充電できる環境があると、EVの結果を見られる）
+ * - 燃料代：EVで走れた距離（0%になる前）だけで、ガソリン代と電気代（家の単価）を比べる
  * - ガソリン：ふだんの実燃費はそのまま、カタログ値（入力・比べる車の既定）は × 0.85 を1回だけ
  */
 
@@ -37,8 +38,8 @@ import type { Stop, Trip } from './trips';
 /** 家の充電の速さ（kW、コンセント側）。200Vの普通充電の目安（実証用の仮定。「計算のしかた」で試しに変えられる） */
 export const HOME_CHARGE_KW = DEFAULT_CALC.homeKw;
 export const FULL_SOC = 100;
-export const SAFE_SOC = DEFAULT_CALC.publicFrom;
-export const PUBLIC_TARGET_SOC = DEFAULT_CALC.publicTo;
+/** 安心ライン（%）。判定の「ぎりぎり」とグラフの点線 */
+export const SAFE_SOC = 20;
 export const HOME_MIN_PARK_MIN = 60;
 /** ガソリンスタンドに行く回数の計算に使うタンクの大きさ（L、目安） */
 export const TANK_L = 30;
@@ -56,11 +57,11 @@ export type EvInput = {
   gasPrice: number;
   /** 家の電気の単価（円/kWh） */
   homePrice: number;
-  /** 外の充電の単価（円/kWh） */
-  publicPrice: number;
+  /** 外の充電の単価（円/kWh）。計算には使わない（シミュレーターへ渡すだけ） */
+  publicPrice?: number;
   /** 比べるとき：全部の運転をこの月（1〜12）の係数で計算し直す。省くと走った月 */
   forceMonth?: number;
-  /** 計算の前提の数値（燃費・電費の補正、季節の係数、家の充電の速さ、外の充電の%）。省くと目安 */
+  /** 計算の前提の数値（燃費・電費の補正、季節の係数、家の充電の速さ）。省くと目安 */
   calc?: CalcParams;
 };
 
@@ -77,7 +78,10 @@ export type DayBattery = {
   /** 家に止めていた時間で、充電できた量（満タンかどうかに関係なく、kWh） */
   homeChargeableKwh: number;
   homeParkMin: number;
-  publicCharges: number;
+  /** 0%になったあとに走った距離（km）。EVでは走れなかった分 */
+  shortKm: number;
+  /** 足りなかった電気（kWh、コンセント側） */
+  shortKwh: number;
 };
 
 /** バッテリー残量の移り変わり（グラフ用）。時刻の順 */
@@ -90,18 +94,22 @@ export type SimResult = {
   days: DayBattery[];
   trace: SocPoint[];
   minSoc: number;
-  /** 走った分の購入電力量（kWh、コンセント側） */
+  /** EVで走れた分の購入電力量（kWh、コンセント側。0%になったあとの分は入れない） */
   usedKwh: number;
   /** 走って減った電池（ポイントの合計） */
   usedSoc: number;
-  /** 外で足した電池（ポイントの合計） */
-  publicSoc: number;
   /** 家で充電した量（kWh、コンセント側） */
   homeChargedKwh: number;
-  publicCharges: number;
   homeCharges: number;
-  /** 外で充電した時刻と、そのときの残り（20%）。グラフに印を出す */
-  charges: SocPoint[];
+  /** 0%になったあとに走った距離・足りなかった電気の合計 */
+  shortKm: number;
+  shortKwh: number;
+  /** 0%になった日の数 */
+  shortDays: number;
+  /** 20%を下回った日の数（0%になった日も入れる） */
+  lowDays: number;
+  /** 0%になった時刻。グラフに印を出す */
+  empties: SocPoint[];
   months: MonthUse[];
 };
 
@@ -118,28 +126,28 @@ export type EvResult = {
   days: number;
   /** 記録した日数で走った距離 */
   totalKm: number;
+  /** EVで走れた距離（0%になる前）。燃料代はこの距離で比べる */
+  evKm: number;
   /** 1日の平均 × 365 */
   yearKm: number;
   /** 計算に使った月（forceMonth のときだけ） */
   forceMonth: number | null;
   normal: SimResult;
   /** 記録した日数の費用（円、丸める前） */
+  /** 記録した日数の費用（円、丸める前）。EVで走れた距離だけで比べる */
   cost: {
     gas: number;
     ev: number;
-    evHome: number;
-    evPublic: number;
     gasLiters: number;
-    /** 走った分の購入電力量のうち、家と外の分（kWh） */
+    /** EVで走れた分の購入電力量（kWh、家の充電） */
     homeKwh: number;
-    publicKwh: number;
   };
-  /** 記録した日数で、外で充電する回数（家で充電できない人は、ならした値） */
-  publicCount: number;
-  /** 判定の1行 */
-  verdict: { level: 'ok' | 'public'; text: string };
+  /** 判定：足りる／ぎりぎり／足りない／家で充電できない（結果を出さない） */
+  verdict: { level: VerdictLevel; text: string };
   input: EvInput;
 };
+
+export type VerdictLevel = 'ok' | 'tight' | 'short' | 'noHome';
 
 /** 運転を、日本時間の月ごとの距離に分ける（月をまたぐときは時間の割合で） */
 export function splitByMonth(trip: Pick<Trip, 'start' | 'end' | 'distanceKm'>): { month: number; ym: number; km: number }[] {
@@ -170,8 +178,6 @@ function simulate(
 ): SimResult {
   // 前提の数値（試しに変えた値があればそれ）
   const HOME_CHARGE_KW = p.homeKw;
-  const SAFE_SOC = p.publicFrom;
-  const PUBLIC_TARGET_SOC = p.publicTo;
   const acFull = acFullKwh(ev.whPerKm, ev.rangeKm); // 0→100% に入るコンセント側の量
   let soc = FULL_SOC;
   const daysOut: DayBattery[] = Array.from({ length: days }, (_, i) => ({
@@ -184,15 +190,15 @@ function simulate(
     homeChargedKwh: 0,
     homeChargeableKwh: 0,
     homeParkMin: 0,
-    publicCharges: 0,
+    shortKm: 0,
+    shortKwh: 0,
   }));
   let usedSoc = 0;
-  let publicSoc = 0;
   let homeChargedKwh = 0;
   let homeCharges = 0;
   const months = new Map<number, MonthUse>();
   const trace: SocPoint[] = [{ t: periodStart, soc }];
-  const charges: SocPoint[] = [];
+  const empties: SocPoint[] = [];
   const mark = (t: number) => trace.push({ t, soc });
 
   type Ev = { t: number; trip?: Trip; stop?: Stop };
@@ -218,41 +224,36 @@ function simulate(
     if (e.trip) {
       const trip = e.trip;
       const parts = splitByMonth(trip);
-      // 運転全体で減る電池（ポイント）と購入電力量。月ごとの係数で足し合わせる
-      let needSoc = 0;
-      for (const part of parts) {
+      // 運転全体で減る電池（ポイント）と購入電力量（月ごとの係数で足し合わせる）
+      const used = parts.map((part) => {
         const m = forceMonth ?? part.month;
         const f = factorWith(p, m);
-        const drop = (part.km / (ev.rangeKm * f)) * 100;
-        const kwh = (part.km * ev.whPerKm) / f / 1000;
-        needSoc += drop;
-        d.usedKwh += kwh;
-        const key = forceMonth ? m : part.ym;
-        const cur = months.get(key) ?? { ym: forceMonth ? 0 : part.ym, month: m, km: 0, kwh: 0, factor: f };
-        cur.km += part.km;
-        cur.kwh += kwh;
+        return { part, m, f, drop: (part.km / (ev.rangeKm * f)) * 100, kwh: (part.km * ev.whPerKm) / f / 1000 };
+      });
+      const needSoc = used.reduce((x, u) => x + u.drop, 0);
+      const needKwh = used.reduce((x, u) => x + u.kwh, 0);
+      // 電池で走れた割合。0%になったら止め、残りは「足りなかった分」
+      const share = needSoc > soc ? (needSoc > 0 ? soc / needSoc : 1) : 1;
+      for (const u of used) {
+        const key = forceMonth ? u.m : u.part.ym;
+        const cur = months.get(key) ?? { ym: forceMonth ? 0 : u.part.ym, month: u.m, km: 0, kwh: 0, factor: u.f };
+        cur.km += u.part.km * share;
+        cur.kwh += u.kwh * share;
         months.set(key, cur);
       }
-      usedSoc += needSoc;
-      const dur = trip.end - trip.start;
+      d.usedKwh += needKwh * share;
+      usedSoc += needSoc * share;
       mark(trip.start);
-      // 外出中に安心ライン（20%）まで減ったら、そこで外で充電（80%まで）したことにして続ける
-      let left = needSoc;
-      let t = trip.start;
-      while (soc - left < SAFE_SOC) {
-        const canUse = Math.max(0, soc - SAFE_SOC);
-        t += needSoc > 0 ? dur * (canUse / needSoc) : 0;
-        left -= canUse;
-        soc = SAFE_SOC;
-        mark(t);
-        d.minSoc = Math.min(d.minSoc, soc);
-        charges.push({ t, soc });
-        publicSoc += PUBLIC_TARGET_SOC - SAFE_SOC;
-        soc = PUBLIC_TARGET_SOC;
-        d.publicCharges++;
-        mark(t);
+      if (share < 1) {
+        const t0 = trip.start + (trip.end - trip.start) * share;
+        soc = 0;
+        mark(t0);
+        empties.push({ t: t0, soc: 0 });
+        d.shortKm += trip.distanceKm * (1 - share);
+        d.shortKwh += needKwh * (1 - share);
+      } else {
+        soc -= needSoc;
       }
-      soc -= left;
       mark(trip.end);
       d.km += trip.distanceKm;
       d.minSoc = Math.min(d.minSoc, soc);
@@ -281,11 +282,13 @@ function simulate(
     minSoc: Math.min(...daysOut.map((d) => d.minSoc)),
     usedKwh: daysOut.reduce((s, d) => s + d.usedKwh, 0),
     usedSoc,
-    publicSoc,
     homeChargedKwh,
-    publicCharges: daysOut.reduce((s, d) => s + d.publicCharges, 0),
     homeCharges,
-    charges,
+    shortKm: daysOut.reduce((s, d) => s + d.shortKm, 0),
+    shortKwh: daysOut.reduce((s, d) => s + d.shortKwh, 0),
+    shortDays: daysOut.filter((d) => d.shortKm > 0).length,
+    lowDays: daysOut.filter((d) => d.minSoc < SAFE_SOC).length,
+    empties,
     months: [...months.values()].sort((a, b) => a.ym - b.ym || a.month - b.month),
   };
 }
@@ -310,37 +313,17 @@ export function calcEv(
   const normal = simulate(ev, trips, stops, homeCharge, start, days, until, input.forceMonth, p);
 
   const totalKm = trips.filter((t) => t.kind === 'car').reduce((s, t) => s + t.distanceKm, 0);
-  // 走った分の購入電力量を、外で補った割合で外と家に分ける（家で充電できない人は全部外）
-  const used = normal.usedKwh;
-  const publicShare = !homeCharge ? 1 : normal.usedSoc > 0 ? Math.min(1, normal.publicSoc / normal.usedSoc) : 0;
-  const publicKwh = used * publicShare;
-  const homeKwh = used - publicKwh;
-  const evHome = homeCharge ? homeKwh * input.homePrice : 0;
-  const evPublic = publicKwh * input.publicPrice;
+  // 燃料代は、EVで走れた距離だけで比べる（0%になったあとの距離は、ガソリン代からも外す）
+  const evKm = Math.max(0, totalKm - normal.shortKm);
+  const homeKwh = normal.usedKwh;
+  const evCost = homeKwh * input.homePrice;
   const gasPrice = Number.isFinite(input.gasPrice) && input.gasPrice >= 0 ? input.gasPrice : PARAMS.gasPrice;
-  const gasLiters = fe.kmPerL > 0 ? totalKm / fe.kmPerL : 0;
+  const gasLiters = fe.kmPerL > 0 ? evKm / fe.kmPerL : 0;
   const gasCost = gasLiters * gasPrice;
-
-  // 外で充電する回数。家で充電できない人は、走って減った分をすべて外で入れる
-  // （1回で 安心ライン20% → 80% まで入れるとして、ならした回数）
-  const publicCount = homeCharge ? normal.publicCharges : normal.usedSoc / (p.publicTo - p.publicFrom);
 
   // 結果の「○日間」は数えた日数（0日にはしない）
   const n = Math.max(1, countedDays);
-  let verdict: EvResult['verdict'];
-  if (!homeCharge) {
-    verdict = {
-      level: 'public',
-      text: `家で充電できないので、${n}日間で外での充電が約${formatTimes(publicCount)}必要です`,
-    };
-  } else if (normal.publicCharges > 0) {
-    verdict = {
-      level: 'public',
-      text: `${n}日間で、外での充電が${normal.publicCharges}回必要です`,
-    };
-  } else {
-    verdict = { level: 'ok', text: '家の充電だけで足ります' };
-  }
+  const verdict = judge(homeCharge, normal);
 
   return {
     ev,
@@ -351,14 +334,30 @@ export function calcEv(
     gasCatalogKmPerL: gas.kmPerL,
     days: n,
     totalKm,
+    evKm,
     yearKm: (totalKm / n) * 365,
     forceMonth: input.forceMonth ?? null,
     normal,
-    cost: { gas: gasCost, ev: evHome + evPublic, evHome, evPublic, gasLiters, homeKwh: homeCharge ? homeKwh : 0, publicKwh },
-    publicCount,
+    cost: { gas: gasCost, ev: evCost, gasLiters, homeKwh },
     verdict,
     input,
   };
+}
+
+/** 判定の1行（記録タブの結果・相談メモ・A4の画像で同じ言葉を使う） */
+export function judge(homeCharge: boolean, sim: Pick<SimResult, 'shortDays' | 'shortKm' | 'lowDays'>): EvResult['verdict'] {
+  if (!homeCharge) return { level: 'noHome', text: '家で充電できる環境があると、EVの結果を見られます' };
+  if (sim.shortDays > 0) {
+    return { level: 'short', text: `家の充電だけでは足りない日が${sim.shortDays}日ありました（あと約${formatKm(sim.shortKm)}km分）` };
+  }
+  if (sim.lowDays > 0) return { level: 'tight', text: `${sim.lowDays}日、${SAFE_SOC}%を下回りました` };
+  return { level: 'ok', text: '家の充電だけで足ります' };
+}
+
+/** 足りなかった距離の書き方（10km未満は小数1けた。0.1km未満も 0.1 と出す） */
+export function formatKm(km: number): string {
+  if (km >= 10) return String(Math.round(km));
+  return Math.max(0.1, Math.round(km * 10) / 10).toFixed(1);
 }
 
 /** 0.7 → 「0.7回」、2 → 「2回」 */

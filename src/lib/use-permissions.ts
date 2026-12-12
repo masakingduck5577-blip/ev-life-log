@@ -64,7 +64,7 @@ export function locationStatusText(p: LocationPermission | null): { tone: 'ok' |
     case 'denied':
       return { tone: 'warn', text: '許可されていません。設定アプリで「常に」にしてください' };
     case 'undetermined':
-      return { tone: 'sub', text: 'まだ許可していません。「はじめる」を押すと確認が出ます' };
+      return { tone: 'sub', text: 'まだ許可していません。「実測する」を選ぶと確認が出ます' };
     case 'unavailable':
       return { tone: 'sub', text: 'ブラウザでは使いません' };
     default:
@@ -79,7 +79,7 @@ export function notificationStatusText(p: NotificationPermission | null): { tone
     case 'denied':
       return { tone: 'sub', text: 'オフです（設定アプリで変えられます）' };
     case 'undetermined':
-      return { tone: 'sub', text: 'まだ許可していません。「はじめる」を押すと確認が出ます' };
+      return { tone: 'sub', text: 'まだ許可していません。「実測する」を選ぶと確認が出ます' };
     case 'unavailable':
       return { tone: 'sub', text: 'ブラウザでは使いません' };
     default:

@@ -88,7 +88,7 @@ export default function SetupScreen() {
       {isEdit ? (
         <LinkRow
           title="くわしい設定"
-          description="家の場所・EVの車種・電気料金・データについて"
+          description="家の場所・EVの車種・電気料金"
           onPress={() => router.push('/settings')}
         />
       ) : null}

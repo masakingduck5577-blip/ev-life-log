@@ -31,6 +31,8 @@ const BASE = {
   hondaCharge: '#CC0000', // Honda Charge の「H」の印だけ
   safeLine: '#D93A3A', // 相談メモのグラフの「安心ライン20%」の点線だけ
   stopped: '#B3261E', // 記録を止めているときの「記録停止中」だけ（白い背景とのコントラスト 6:1 以上）
+  empty: '#B3261E', // 電池が0%になった日の印と「足りません」だけ
+  emptyTint: '#FCEBEA',
 };
 
 /**

@@ -130,7 +130,6 @@ test('3. INSIGHT・全部自宅・36円・100km：1月18.405kWh・663円／5月1
     const r = run(base, [trip(`2026-${m}-10T09:00:00`, 100)], [homeStop(`2026-${m}-10T18:00:00`, 600)], `2026-${m}-10T00:00:00`, 1);
     near(r.normal.usedKwh, kwh, 0.001, `${m}月`);
     assert.equal(Math.round(r.cost.ev), yen, `${m}月 円`);
-    assert.equal(r.cost.evPublic, 0);
   }
 });
 
@@ -150,7 +149,7 @@ test('5. 三浦さんの画面を参考にした合成：INSIGHT・11月145km＋
   const stops = [homeStop('2026-11-28T18:00:00', 900), homeStop('2026-12-02T18:00:00', 900)];
   const r = run(base, trips, stops, '2026-11-28T00:00:00', 6);
   near(r.normal.usedKwh, 59.797, 0.001);
-  assert.equal(r.normal.publicCharges, 0);
+  assert.equal(r.normal.shortKm, 0);
   assert.equal(Math.round(r.cost.ev), 2153);
 });
 
@@ -176,23 +175,20 @@ test('7. 電池の残り（暫定モデル）：100km で 100÷(535×F)×100 ポ
   near(100 - r.normal.days[0].endSoc, (100 / (535 * F[4])) * 100, 1e-9);
 });
 
-test('7. 20%の境・外での充電で80%に戻る・何回も充電・二重に払わない', () => {
+test('7. 0%の境：ちょうど走り切れば足りる・少し超えると足りない分を数える・費用は走れた分だけ', () => {
   const ev = EVS['n-one-e'];
-  const to20 = 0.8 * ev.rangeKm * factor(5); // 100%→20% で走れる距離
+  const full = ev.rangeKm * factor(5); // 100%→0% で走れる距離
   const input = { ...base, evKey: 'n-one-e', homeEnv: 'have' as const };
-  // ちょうど20%まで：充電しない
-  const a = run(input, [trip('2026-05-10T09:00:00', to20 - 0.01)], [], '2026-05-10T00:00:00', 1);
-  assert.equal(a.normal.publicCharges, 0);
-  // 少し超える：1回、20%→80%
-  const b = run(input, [trip('2026-05-10T09:00:00', to20 + 1)], [], '2026-05-10T00:00:00', 1);
-  assert.equal(b.normal.publicCharges, 1);
-  assert.equal(Math.round(b.normal.minSoc), 20);
-  // 長い運転で2回
-  const c = run(input, [trip('2026-05-10T09:00:00', to20 + 0.6 * ev.rangeKm * factor(5) + 1, 6)], [], '2026-05-10T00:00:00', 1);
-  assert.equal(c.normal.publicCharges, 2);
-  // 費用は走った分の電力量だけ（充電した量を足し直さない）。家と外の合計＝走った分
-  near(c.cost.homeKwh + c.cost.publicKwh, c.normal.usedKwh, 1e-9);
-  near(c.cost.ev, c.cost.homeKwh * 36 + c.cost.publicKwh * 60, 1e-6);
+  const a = run(input, [trip('2026-05-10T09:00:00', full - 0.01)], [], '2026-05-10T00:00:00', 1);
+  assert.equal(a.normal.shortKm, 0);
+  assert.equal(a.verdict.level, 'tight');
+  const b = run(input, [trip('2026-05-10T09:00:00', full + 10, 4)], [], '2026-05-10T00:00:00', 1);
+  near(b.normal.shortKm, 10, 1e-6);
+  assert.equal(b.normal.minSoc, 0);
+  // 費用は走れた分の電力量 × 家の単価。ガソリン代も同じ距離で比べる
+  near(b.cost.ev, b.cost.homeKwh * 36, 1e-6);
+  near(b.cost.homeKwh, b.normal.usedKwh, 1e-9);
+  near(b.evKm, full, 1e-6);
 });
 
 test('7. 家に59分は充電しない・60分は充電する・100%を超えない', () => {
@@ -207,20 +203,16 @@ test('7. 家に59分は充電しない・60分は充電する・100%を超えな
   assert.ok(long.normal.trace.every((p) => p.soc <= 100 + 1e-9));
 });
 
-test('7. 家で充電できない・お店の無料充電・実際に払った金額', () => {
+test('7. 家で充電できない人は判定を出さない。EVの人の充電代は家の充電だけ', () => {
   const t = [trip('2026-05-10T09:00:00', 100)];
   const none = run({ ...base, homeEnv: 'none' }, t, [homeStop('2026-05-10T12:00:00', 600)], '2026-05-10T00:00:00', 1);
-  assert.equal(none.cost.evHome, 0, '家の分は0円');
   assert.equal(none.normal.homeCharges, 0);
-  near(none.cost.publicKwh, none.normal.usedKwh, 1e-9);
-  const free = run({ ...base, homeEnv: 'none', publicPrice: 0 }, t, [], '2026-05-10T00:00:00', 1);
-  assert.equal(free.cost.ev, 0);
-  // EVに乗っている人：払った金額があれば、その分はその金額を使う
-  const a = { ev: free, carKm: 100, chargerStops: [{ stop: { id: 'c1', durationMin: 30 }, charger: { type: 'quick', kw: 50 }, distanceM: 0 }] } as unknown as Analysis;
-  const own = ownChargeCost(a, { ...base, homeEnv: 'none', publicPrice: 60 }, { charges: { c1: { charged: true, yen: 500 } } });
-  assert.equal(own.homeYen, 0);
-  assert.equal(own.paidKnown, 1);
-  near(own.publicYen, 500 + Math.max(0, free.normal.usedKwh - Math.min(25, free.normal.usedKwh)) * 60, 1e-6);
+  assert.equal(none.verdict.level, 'noHome');
+  const have = run(base, t, [homeStop('2026-05-10T12:00:00', 600)], '2026-05-10T00:00:00', 1);
+  const a = { ev: have, carKm: 100, chargerStops: [] } as unknown as Analysis;
+  const own = ownChargeCost(a, base);
+  near(own.totalYen, have.normal.usedKwh * 36, 1e-6);
+  near(own.perKmYen, own.totalYen / 100, 1e-9);
 });
 
 test('8. 料金だけ変えても、電力量・電池の残り・回数は変わらない', () => {
@@ -230,7 +222,7 @@ test('8. 料金だけ変えても、電力量・電池の残り・回数は変�
   const b = run({ ...base, evKey: 'n-one-e', homePrice: 27, publicPrice: 0, gasPrice: 200 }, trips, stops, '2026-05-10T00:00:00', 2);
   assert.equal(a.normal.usedKwh, b.normal.usedKwh);
   assert.deepEqual(a.normal.trace, b.normal.trace);
-  assert.equal(a.normal.publicCharges, b.normal.publicCharges);
+  assert.equal(a.normal.shortKm, b.normal.shortKm);
   assert.equal(a.normal.homeCharges, b.normal.homeCharges);
   assert.notEqual(a.cost.ev, b.cost.ev);
   // 走りなし：NaN や無限大を出さない

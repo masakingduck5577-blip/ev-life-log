@@ -1,5 +1,4 @@
 import { router } from 'expo-router';
-import { useRef } from 'react';
 
 import { dayNeedsCheck } from '@/analysis/alive';
 import { Button } from '@/components/button';
@@ -14,7 +13,6 @@ import {
   CalcLink,
   Co2Section,
   EvResultCard,
-  MoreResultsSection,
   OwnCostSection,
 } from '@/components/result-summary';
 import { Screen, Section } from '@/components/screen';
@@ -32,7 +30,6 @@ export default function RecordScreen() {
   const now = useNow(snapshot.clock);
   const progress = getProgress(snapshot, now);
   const result = useAnalysis();
-  const openDevSettings = useHiddenTap(() => router.push('/dev'));
   // 設定は、くわしい設定の画面で直す（戻ると記録タブ）
   const openSettings = () => router.push('/settings');
   const { answers, carType } = snapshot;
@@ -48,7 +45,9 @@ export default function RecordScreen() {
     .map(({ d, battery }) => ({
       dayStart: d.dayStart,
       km: d.carKm,
-      minSoc: battery && Number.isFinite(battery.minSoc) ? Math.round(battery.minSoc) : null,
+      // 家で充電できない人には電池を出さない
+      minSoc: battery && Number.isFinite(battery.minSoc) && a?.ev.verdict.level !== 'noHome' ? Math.round(battery.minSoc) : null,
+      shortKm: a?.ev.verdict.level !== 'noHome' ? (battery?.shortKm ?? 0) : 0,
       today: recording && jstDayNumber(d.dayStart) === jstDayNumber(now),
       needsCheck: dayNeedsCheck(d, answers),
     }));
@@ -57,7 +56,9 @@ export default function RecordScreen() {
     <Screen
       title="EVライフログ"
       tabs
-      onTitlePress={openDevSettings}
+      // スタート画面へ（色は紺に戻る。src/app/_layout.tsx の paletteFor）。実測とテストデータを選び直せる
+      backLabel="スタート画面に戻る"
+      onBack={() => router.dismissTo('/onboarding')}
       headerRight={snapshot.ready ? <RecordingBadge status={progress.status} /> : null}>
       {!snapshot.ready ? (
         <ThemedText color="sub">読み込んでいます</ThemedText>
@@ -92,7 +93,8 @@ export default function RecordScreen() {
           ) : null}
 
           {/* 見本にない項目（あとで残すか決める） */}
-          {result && result.analysis.carTripCount > 0 ? <BatterySection result={result} /> : null}
+          {/* 家で充電できない人には、電池のグラフを出さない */}
+          {result && result.analysis.carTripCount > 0 && result.analysis.ev.verdict.level !== 'noHome' ? <BatterySection result={result} /> : null}
 
           {/* 本人に確かめること（結果に関わる） */}
           {a && answers.homeConfirmed == null ? <HomeQuestion candidates={a.homeCandidates} /> : null}
@@ -103,12 +105,7 @@ export default function RecordScreen() {
             </InfoBox>
           ) : null}
 
-          {result && result.analysis.carTripCount > 0 ? (
-            <>
-              <Co2Section result={result} />
-              <MoreResultsSection result={result} ownEv={ownEv} />
-            </>
-          ) : null}
+          {result && result.analysis.carTripCount > 0 && result.analysis.ev.verdict.level !== 'noHome' ? <Co2Section result={result} /> : null}
         </>
       )}
 
@@ -122,20 +119,6 @@ export default function RecordScreen() {
           </ThemedText>
         </>
       ) : null}
-      {__DEV__ ? <Button label="開発用の設定" variant="secondary" onPress={() => router.push('/dev')} /> : null}
     </Screen>
   );
-}
-
-/** 5回続けて押すと開く（最終報告会のデモ用のビルドで、開発用の設定を開くため） */
-function useHiddenTap(onOpen: () => void) {
-  const taps = useRef<number[]>([]);
-  return () => {
-    const t = Date.now();
-    taps.current = [...taps.current.filter((x) => t - x < 3000), t];
-    if (taps.current.length >= 5) {
-      taps.current = [];
-      onOpen();
-    }
-  };
 }

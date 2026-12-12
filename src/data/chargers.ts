@@ -169,3 +169,29 @@ export function nearestChargers(p: { lat: number; lng: number }, n = 5): { charg
   }
   return [];
 }
+
+/* ---------- 会社ごとの絞り込み（充電マップ） ---------- */
+
+/**
+ * 施設の会社。データに会社の欄はないので、施設名から決める（例：「ホンダカーズ」→ Honda、「Dr.Drive」「EneJet」→ ENEOS）。
+ * 名前から分からないものは「その他」。並びは充電マップの選択肢の順
+ */
+export const CHARGER_BRANDS = [
+  { id: 'honda', label: 'Honda', re: /Honda|ホンダ|ＨＯＮＤＡ/i },
+  { id: 'eneos', label: 'ENEOS', re: /ENEOS|ＥＮＥＯＳ|エネオス|Dr\.?\s?Drive|EneJet|エネジェット/i },
+  { id: 'toyota', label: 'トヨタ', re: /トヨタ|トヨペット|TOYOTA|レクサス|LEXUS|ネッツ|カローラ/i },
+  { id: 'nissan', label: '日産', re: /日産|NISSAN/i },
+  { id: 'mitsubishi', label: '三菱', re: /三菱/ },
+  { id: 'aeon', label: 'イオン', re: /イオン|AEON/i },
+  { id: 'seven', label: 'セブン‐イレブン', re: /セブン/ },
+  { id: 'famima', label: 'ファミリーマート', re: /ファミリーマート/ },
+  { id: 'cosmo', label: 'コスモ石油', re: /コスモ/ },
+  { id: 'michinoeki', label: '道の駅', re: /道の駅/ },
+] as const;
+
+export type ChargerBrand = (typeof CHARGER_BRANDS)[number]['id'] | 'other';
+
+export function chargerBrand(c: { name: string; network?: string | null }): ChargerBrand {
+  if (c.network === 'Honda Charge') return 'honda';
+  return CHARGER_BRANDS.find((b) => b.re.test(c.name))?.id ?? 'other';
+}

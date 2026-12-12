@@ -67,7 +67,7 @@ export function gasKmPerL(
 
 /* ---------- 計算の前提の数値（「計算のしかた」の画面で試しに変えられる） ---------- */
 
-/** 計算の前提の数値。料金（ガソリン・家・外の電気）は EvInput の単価で渡す */
+/** 計算の前提の数値。料金（ガソリン・家の電気）は EvInput の単価で渡す。外での充電は計算に入れない */
 export type CalcParams = {
   /** 燃費の補正（カタログ燃費 × この値） */
   gasReal: number;
@@ -77,26 +77,19 @@ export type CalcParams = {
   season: number[];
   /** 家の充電の速さ（kW、コンセント側） */
   homeKw: number;
-  /** 外で充電する電池の残り（%） */
-  publicFrom: number;
-  /** 外の充電で入れる電池の残り（%） */
-  publicTo: number;
 };
 
-export const DEFAULT_CALC: CalcParams = { gasReal: GAS_REAL, evA: A, season: S, homeKw: 3, publicFrom: 20, publicTo: 80 };
+export const DEFAULT_CALC: CalcParams = { gasReal: GAS_REAL, evA: A, season: S, homeKw: 3 };
 
 /** 試しに変えた値（空のものは目安・あなたの入力を使う）。このスマホの中だけに保存する */
 export type TrialValues = Partial<{
   gasPrice: number;
   homePrice: number;
-  publicPrice: number;
   gasReal: number;
   evA: number;
   /** 1〜12月。null はその月を変えていない */
   season: (number | null)[];
   homeKw: number;
-  publicFrom: number;
-  publicTo: number;
 }>;
 
 /** 試しに変えられる範囲（この外の値は目安に戻す） */
@@ -105,21 +98,16 @@ export const TRIAL_RANGE = {
   evA: [0, 2],
   season: [0, 3],
   homeKw: [0, 50],
-  publicFrom: [0, 95],
-  publicTo: [5, 100],
 } as const;
 
-const inRange = (v: unknown, [lo, hi]: readonly [number, number], loOpen = true): v is number =>
-  typeof v === 'number' && Number.isFinite(v) && (loOpen ? v > lo : v >= lo) && v <= hi;
+const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v > lo && v <= hi;
 
-/** 試しに変えた値から計算の前提を作る。おかしな値（範囲の外・外の充電の % が逆）は目安に戻す */
+/** 試しに変えた値から計算の前提を作る。おかしな値（範囲の外）は目安に戻す */
 export function resolveCalc(t: TrialValues | null | undefined): CalcParams {
   const d = DEFAULT_CALC;
   if (!t) return d;
   const r = TRIAL_RANGE;
-  const publicFrom = inRange(t.publicFrom, r.publicFrom, false) ? t.publicFrom : d.publicFrom;
-  const publicTo = inRange(t.publicTo, r.publicTo) ? t.publicTo : d.publicTo;
-  const okSoc = publicTo > publicFrom;
   return {
     gasReal: inRange(t.gasReal, r.gasReal) ? t.gasReal : d.gasReal,
     evA: inRange(t.evA, r.evA) ? t.evA : d.evA,
@@ -128,8 +116,6 @@ export function resolveCalc(t: TrialValues | null | undefined): CalcParams {
       return inRange(x, r.season) ? x : v;
     }),
     homeKw: inRange(t.homeKw, r.homeKw) ? t.homeKw : d.homeKw,
-    publicFrom: okSoc ? publicFrom : d.publicFrom,
-    publicTo: okSoc ? publicTo : d.publicTo,
   };
 }
 

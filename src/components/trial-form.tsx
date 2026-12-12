@@ -31,8 +31,6 @@ export function TrialForm({ settings, onChange }: { settings: UserSettings; onCh
   };
   const d = DEFAULT_CALC;
   const r = TRIAL_RANGE;
-  const socBad =
-    (t.publicFrom ?? d.publicFrom) >= (t.publicTo ?? d.publicTo) && (t.publicFrom != null || t.publicTo != null);
 
   return (
     <View style={styles.wrap} key={round}>
@@ -54,13 +52,6 @@ export function TrialForm({ settings, onChange }: { settings: UserSettings; onCh
           placeholder={`いつもは ${fix(base.homePrice, 2)}`}
           allowZero
           onChange={(n) => set({ homePrice: n ?? undefined })}
-        />
-        <NumberField
-          label="外の電気（円/kWh）"
-          value={t.publicPrice ?? null}
-          placeholder={`いつもは ${fix(base.publicPrice, 2)}`}
-          allowZero
-          onChange={(n) => set({ publicPrice: n ?? undefined })}
         />
       </Block>
 
@@ -97,7 +88,7 @@ export function TrialForm({ settings, onChange }: { settings: UserSettings; onCh
         </View>
       </Block>
 
-      <Block title="充電のしかた">
+      <Block title="家の充電">
         <NumberField
           label="家の充電の速さ（kW）"
           value={t.homeKw ?? null}
@@ -105,26 +96,6 @@ export function TrialForm({ settings, onChange }: { settings: UserSettings; onCh
           max={r.homeKw[1]}
           onChange={(n) => set({ homeKw: n ?? undefined })}
         />
-        <NumberField
-          label="外で充電するのは、電池が何%まで減ったとき"
-          value={t.publicFrom ?? null}
-          placeholder={`目安 ${d.publicFrom}`}
-          allowZero
-          max={r.publicFrom[1]}
-          onChange={(n) => set({ publicFrom: n ?? undefined })}
-        />
-        <NumberField
-          label="外の充電で、何%まで入れる"
-          value={t.publicTo ?? null}
-          placeholder={`目安 ${d.publicTo}`}
-          max={r.publicTo[1]}
-          onChange={(n) => set({ publicTo: n ?? undefined })}
-        />
-        {socBad ? (
-          <ThemedText type="note" color="warn" role="alert">
-            「何%まで入れる」は「何%まで減ったとき」より大きくしてください。今は目安（{d.publicFrom}%→{d.publicTo}%）で計算しています。
-          </ThemedText>
-        ) : null}
       </Block>
 
       <Button

@@ -5,7 +5,7 @@ import type { LocationPoint } from '@/location/source';
  * データは scripts/make-test-data.mjs で作る。詳しくは assets/test/README.md。
  */
 
-export type ScenarioId = 'A' | 'B' | 'C' | 'D' | 'E';
+export type ScenarioId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 
 export type Scenario = {
   id: ScenarioId;
@@ -73,6 +73,26 @@ export const SCENARIOS: Scenario[] = [
     start: WEEK_START,
     available: true,
     load: () => require('../../assets/test/scenario-e.json') as LocationPoint[],
+  },
+  {
+    id: 'F',
+    title: '日光へ2往復（電池がぎりぎり）',
+    description: '平日は通勤。土曜に日光へ2往復（間に家へ30分だけ寄る）し、夜は町へ食事。家の充電だけでは20%を下回る。',
+    homeEnv: 'have',
+    carType: 'gas',
+    start: WEEK_START,
+    available: true,
+    load: () => require('../../assets/test/scenario-f.json') as LocationPoint[],
+  },
+  {
+    id: 'G',
+    title: '日光へ3往復（電池が足りない）',
+    description: '平日は通勤。土曜に日光へ3往復（約300km）。家の充電だけでは途中で0%になる。',
+    homeEnv: 'have',
+    carType: 'gas',
+    start: WEEK_START,
+    available: true,
+    load: () => require('../../assets/test/scenario-g.json') as LocationPoint[],
   },
 ];
 

@@ -3,6 +3,7 @@
  * 集計した数字だけを持つ。位置や通った道・家の場所は入れない。
  */
 import type { Analysis } from '@/analysis/analyze';
+import { formatKm, SAFE_SOC, type VerdictLevel } from '@/analysis/ev';
 import { DEFAULT_CALC, resolveCalc } from '@/analysis/model';
 import { MODEL, PARAMS } from '@/data/simulator';
 import { roundYen } from '@/lib/format';
@@ -20,7 +21,8 @@ export const ASKS = [
 
 export type MemoState = { asks: Record<string, boolean>; note: string };
 
-export type MemoDay = { dayStart: number; km: number; minSoc: number | null };
+/** shortKm：0%になったあとに走った距離（0なら足りた日） */
+export type MemoDay = { dayStart: number; km: number; minSoc: number | null; shortKm: number };
 
 export type UsedValue = { label: string; used: string; base: string };
 
@@ -35,15 +37,17 @@ export type MemoData = {
   trips: number;
   daily: MemoDay[];
   home: {
-    ok: boolean;
-    /** 判定の1行（「家の充電だけで足りました」など） */
+    /** 判定：足りる／ぎりぎり／足りない／家で充電できない */
+    level: VerdictLevel;
+    /** 判定の1行（記録タブの結果と同じ言葉） */
     verdict: string;
     /** 充電設備をつけられるか */
     equipment: string;
-    /** 家の充電だけで足りたか（回数つき） */
+    /** 家の充電だけで足りたか（短く） */
     enough: string;
   };
-  cost: { gas: number; ev: number; diff: number; yearDiff: number };
+  /** 燃料代（EVで走れた距離だけで比べる）。shortKm：比べに入れなかった距離。show：家で充電できない人は false */
+  cost: { gas: number; ev: number; diff: number; yearDiff: number; shortKm: number; show: boolean };
   /** EVに乗っている人：ふだんの充電代 */
   own: { totalYen: number; perKmYen: number } | null;
   used: UsedValue[];
@@ -71,7 +75,6 @@ export function usedValues(s: UserSettings): { used: UsedValue[]; unchangedCoefs
     used.push({ label: '家の電気料金', used: `${num(p.homePrice)}円/kWh${how ? `（${how}）` : ''}`, base: `${defaultHome}円` });
   }
   if (p.gasPrice !== PARAMS.gasPrice) used.push({ label: 'ガソリン代', used: `${num(p.gasPrice)}円/L`, base: `${PARAMS.gasPrice}円` });
-  if (p.publicPrice !== PARAMS.publicKwhPrice) used.push({ label: '外の充電', used: `${num(p.publicPrice)}円/kWh`, base: `${PARAMS.publicKwhPrice}円` });
   if (s.gasKmPerL != null) {
     used.push({ label: '今の車の燃費', used: `${num(s.gasKmPerL, 1)}km/L（${s.gasFeKind === 'catalog' ? 'カタログ値' : '入力'}）`, base: 'カタログ' });
   }
@@ -88,13 +91,6 @@ export function usedValues(s: UserSettings): { used: UsedValue[]; unchangedCoefs
   const months = c.season.map((v, i) => (v !== d.season[i] ? i + 1 : 0)).filter((m) => m > 0);
   coef(months.length > 0, '季節の係数', `${months.join('・')}月を変更`, '月ごとの目安', '季節');
   coef(c.homeKw !== d.homeKw, '家の充電の速さ', `${num(c.homeKw, 1)}kW`, `${d.homeKw}kW`, `家の充電${d.homeKw}kW`);
-  coef(
-    c.publicFrom !== d.publicFrom || c.publicTo !== d.publicTo,
-    '外の充電の幅',
-    `${c.publicFrom}→${c.publicTo}%`,
-    `${d.publicFrom}→${d.publicTo}%`,
-    `外の充電${d.publicFrom}→${d.publicTo}%`,
-  );
   return { used, unchangedCoefs };
 }
 
@@ -111,11 +107,20 @@ export function buildMemoData(input: {
     dayStart: d.dayStart,
     km: d.carKm,
     minSoc: b && Number.isFinite(b.minSoc) ? Math.round(b.minSoc) : null,
+    shortKm: b?.shortKm ?? 0,
   }));
   const homeCharge = s.homeEnv !== 'none';
   const homeN = homeCharge ? ev.normal.homeCharges : 0;
-  const outN = homeCharge ? ev.normal.publicCharges : ev.publicCount;
-  const ok = ev.verdict.level === 'ok';
+  const level = ev.verdict.level;
+  const n = ev.normal;
+  const enough =
+    level === 'ok'
+      ? `足りた（家で${homeN}回）`
+      : level === 'tight'
+        ? `ぎりぎり（${n.lowDays}日、${SAFE_SOC}%を下回った）`
+        : level === 'short'
+          ? `足りない（${n.shortDays}日、あと約${formatKm(n.shortKm)}km分）`
+          : '家で充電できない';
   const diff = roundYen(ev.cost.gas) - roundYen(ev.cost.ev);
   const { used, unchangedCoefs } = usedValues(s);
   return {
@@ -128,14 +133,19 @@ export function buildMemoData(input: {
     trips: a.carTripCount,
     daily,
     home: {
-      ok,
-      verdict: homeCharge ? (ok ? '家の充電だけで足りました' : '外での充電もいりました') : '家では充電できません',
+      level,
+      verdict: ev.verdict.text,
       equipment: EQUIPMENT[s.homeEnv],
-      enough: homeCharge
-        ? `${ok ? '足りた' : '足りない'}（家${homeN}回・外${Math.round(outN)}回）`
-        : `外で約${Math.round(outN)}回`,
+      enough,
     },
-    cost: { gas: ev.cost.gas, ev: ev.cost.ev, diff, yearDiff: ev.days > 0 ? (diff * 365) / ev.days : 0 },
+    cost: {
+      gas: ev.cost.gas,
+      ev: ev.cost.ev,
+      diff,
+      yearDiff: ev.days > 0 ? (diff * 365) / ev.days : 0,
+      shortKm: n.shortKm,
+      show: homeCharge,
+    },
     own: input.own,
     used,
     unchangedCoefs,

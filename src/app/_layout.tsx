@@ -62,12 +62,12 @@ function Palette({ children }: { children: ReactNode }) {
 
 /**
  * 画面ごとの色：
- * - はじめの画面（/onboarding）は、いつも紺
+ * - はじめの画面（/onboarding）と、始め方を選ぶ画面（/onboarding/choose）は、いつも紺
  * - 「あなたの車」（/onboarding/setup）は、「お試しで見る」から来たら赤ピンク、「はじめる」からは紺（記録タブの「設定を変える」からは記録の種類どおり）
  * - そのほかの画面は、記録の種類どおり（テストデータなら赤ピンク）
  */
 function paletteFor(pathname: string, trial: boolean, edit: boolean, testData: boolean): boolean {
-  if (pathname === '/onboarding') return false;
+  if (pathname === '/onboarding' || pathname === '/onboarding/choose') return false;
   if (pathname === '/onboarding/setup') return edit ? testData : trial;
   return testData;
 }

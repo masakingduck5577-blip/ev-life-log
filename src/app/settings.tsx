@@ -3,7 +3,6 @@ import { Alert, Platform, View } from 'react-native';
 
 import { Button, Choice } from '@/components/button';
 import { CityPicker } from '@/components/city-picker';
-import { LinkRow } from '@/components/link-row';
 import { PermissionRows } from '@/components/permission-rows';
 import { Screen, Section } from '@/components/screen';
 import { SettingsForm } from '@/components/settings-form';
@@ -97,10 +96,6 @@ export default function SettingsScreen() {
       </Section>
       <CityPicker value={settings.city} onChange={(city) => void actions.updateSettings({ city })} />
       <SettingsForm carType={car} value={settings} onChange={(p) => void actions.updateSettings(p)} />
-      <Section title="このアプリについて" icon={{ sf: 'info.circle', md: 'info' }}>
-        <LinkRow title="計算のしかた" description="式と前提の数値（試しに変えられる）" onPress={() => router.push('/calc')} />
-        <LinkRow title="データについて" description="出典と確認日" onPress={() => router.push('/data-sources')} />
-      </Section>
     </Screen>
   );
 }

@@ -121,7 +121,8 @@ export default function DevSettingsScreen() {
           days={Array.from({ length: 9 }, (_, i) => ({
             dayStart: Date.parse('2026-11-28T00:00:00+09:00') + i * 86400000,
             km: [12, 0, 17, 186, 8, 23, 0, 41, 186][i],
-            minSoc: [92, 100, 90, 20, 95, 88, 100, 81, 20][i],
+            minSoc: [92, 100, 90, 0, 95, 88, 100, 81, 20][i],
+            shortKm: i === 3 ? 12 : 0,
             today: i === 8,
             needsCheck: i === 8 || i === 3,
           }))}

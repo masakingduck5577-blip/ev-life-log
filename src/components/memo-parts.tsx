@@ -4,13 +4,13 @@
  */
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import Svg, { Circle, Line, Path, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
+import { formatKm } from '@/analysis/ev';
 import { formatNumber, formatShortDate, formatYen, roundYen } from '@/lib/format';
 import { ASKS, type MemoData, type MemoState } from '@/lib/memo-data';
 
-import { Icon } from './icon';
 import { ThemedText } from './themed-text';
 
 const SVG_FONT = 'sans-serif';
@@ -20,6 +20,17 @@ function Check({ size, color }: { size: number; color: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** 注意の印（丸に「!」の線）。Check と同じく SVG で描く（画像でも崩れない） */
+function Alert({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Circle cx={12} cy={12} r={9.5} fill="none" stroke={color} strokeWidth={2.2} />
+      <Path d="M12 7v6.5" stroke={color} strokeWidth={2.4} strokeLinecap="round" />
+      <Circle cx={12} cy={17} r={1.4} fill={color} />
     </Svg>
   );
 }
@@ -65,7 +76,7 @@ const PAD_B = 28;
 /** 画面で1日に使う幅（これより狭くなるときは横にスクロール） */
 const APP_DAY_W = 64;
 
-function Chart({ daily, width, height, a4 }: { daily: MemoData['daily']; width: number; height: number; a4?: boolean }) {
+function Chart({ daily, width, height, a4, battery = true }: { daily: MemoData['daily']; width: number; height: number; a4?: boolean; battery?: boolean }) {
   const n = Math.max(1, daily.length);
   const plotW = width - PAD_L - PAD_R;
   const plotH = height - PAD_T - PAD_B;
@@ -76,7 +87,7 @@ function Chart({ daily, width, height, a4 }: { daily: MemoData['daily']; width: 
   const yPct = (p: number) => PAD_T + plotH * (1 - p / 100);
   const cx = (i: number) => PAD_L + slot * (i + 0.5);
   const font = a4 ? 11 : 13;
-  const socPts = daily.map((d, i) => (d.minSoc != null ? `${cx(i)},${yPct(d.minSoc)}` : null)).filter((p): p is string => p != null);
+  const socPts = battery ? daily.map((d, i) => (d.minSoc != null ? `${cx(i)},${yPct(d.minSoc)}` : null)).filter((p): p is string => p != null) : [];
   return (
     <Svg width={width} height={height}>
       {[0, 0.5, 1].map((f) => (
@@ -87,7 +98,7 @@ function Chart({ daily, width, height, a4 }: { daily: MemoData['daily']; width: 
           {String(Math.round(kmMax * f))}
         </SvgText>
       ))}
-      {[0, 50, 100].map((p) => (
+      {(battery ? [0, 50, 100] : []).map((p) => (
         <SvgText key={`r${p}`} x={width - PAD_R + 6} y={yPct(p) + 4} fontSize={font} fontFamily={SVG_FONT} fill={Colors.sub}>
           {`${p}%`}
         </SvgText>
@@ -104,10 +115,20 @@ function Chart({ daily, width, height, a4 }: { daily: MemoData['daily']; width: 
         </SvgText>
       ))}
       {/* 安心ライン 20%（赤の点線） */}
-      <Line x1={PAD_L} x2={width - PAD_R} y1={yPct(20)} y2={yPct(20)} stroke={Colors.safeLine} strokeWidth={1.5} strokeDasharray="5 4" />
+      {battery ? <Line x1={PAD_L} x2={width - PAD_R} y1={yPct(20)} y2={yPct(20)} stroke={Colors.safeLine} strokeWidth={1.5} strokeDasharray="5 4" /> : null}
       {socPts.length > 1 ? <Polyline points={socPts.join(' ')} fill="none" stroke={Colors.navy} strokeWidth={2.5} strokeLinejoin="round" /> : null}
+      {/* 一番減った電池。0%になった日は赤い丸に「!」 */}
       {daily.map((d, i) =>
-        d.minSoc != null ? <Circle key={`c${d.dayStart}`} cx={cx(i)} cy={yPct(d.minSoc)} r={5} fill="#FFFFFF" stroke={Colors.navy} strokeWidth={2} /> : null,
+        !battery || d.minSoc == null ? null : d.shortKm > 0 ? (
+          <G key={`c${d.dayStart}`} x={cx(i)} y={yPct(0)}>
+            <Circle r={8} fill={Colors.empty} stroke="#FFFFFF" strokeWidth={1.5} />
+            <SvgText y={4.5} fontSize={12} fontWeight="800" fontFamily={SVG_FONT} textAnchor="middle" fill="#FFFFFF">
+              !
+            </SvgText>
+          </G>
+        ) : (
+          <Circle key={`c${d.dayStart}`} cx={cx(i)} cy={yPct(d.minSoc)} r={5} fill="#FFFFFF" stroke={Colors.navy} strokeWidth={2} />
+        ),
       )}
       {daily.map((d, i) => (
         <SvgText key={`d${d.dayStart}`} x={cx(i)} y={height - 8} fontSize={font} fontFamily={SVG_FONT} textAnchor="middle" fill={Colors.sub}>
@@ -118,8 +139,20 @@ function Chart({ daily, width, height, a4 }: { daily: MemoData['daily']; width: 
   );
 }
 
-function Legend({ a4 }: { a4?: boolean }) {
+function Legend({ a4, battery = true, empty = false }: { a4?: boolean; battery?: boolean; empty?: boolean }) {
   const t = a4 ? { fontSize: 11, lineHeight: 16 } : undefined;
+  if (!battery) {
+    return (
+      <View style={styles.legend}>
+        <View style={styles.legendItem}>
+          <View style={[styles.legendBar, { backgroundColor: Colors.evLight }]} />
+          <ThemedText type="note" color="sub" style={t}>
+            走った距離（km）
+          </ThemedText>
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={styles.legend}>
       <View style={styles.legendItem}>
@@ -144,32 +177,44 @@ function Legend({ a4 }: { a4?: boolean }) {
           安心ライン20%
         </ThemedText>
       </View>
+      {empty ? (
+        <View style={styles.legendItem}>
+          <View style={[styles.legendEmpty, a4 && { width: 12, height: 12 }]} />
+          <ThemedText type="note" style={[{ color: Colors.empty, fontWeight: 700 }, t]}>
+            0%になった日（足りません）
+          </ThemedText>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 /** 毎日の距離と電池。画面では、日数が多いと横にスクロールする。A4 は幅に合わせる */
-export function DailyChart({ daily, a4, width }: { daily: MemoData['daily']; a4?: boolean; width?: number }) {
+export function DailyChart({ daily, a4, width, battery = true }: { daily: MemoData['daily']; a4?: boolean; width?: number; battery?: boolean }) {
   const [boxW, setBoxW] = useState(0);
-  const label = `毎日の距離と電池。${daily.map((d) => `${formatShortDate(d.dayStart)} ${Math.round(d.km)}km・電池${d.minSoc ?? '-'}%`).join('、')}`;
+  const empty = battery && daily.some((d) => d.shortKm > 0);
+  const label = `毎日の距離${battery ? 'と電池' : ''}。${daily
+    .map((d) => `${formatShortDate(d.dayStart)} ${Math.round(d.km)}km${battery ? (d.shortKm > 0 ? `・電池0%、足りません（あと約${formatKm(d.shortKm)}km分）` : `・電池${d.minSoc ?? '-'}%`) : ''}`)
+    .join('、')}`;
+  const title = battery ? '毎日の距離と電池' : '毎日の距離';
   if (a4 && width) {
     return (
-      <MemoCard title="毎日の距離と電池" a4>
-        <Legend a4 />
+      <MemoCard title={title} a4>
+        <Legend a4 battery={battery} empty={empty} />
         <View accessible accessibilityLabel={label}>
-          <Chart daily={daily} width={width} height={190} a4 />
+          <Chart daily={daily} width={width} height={190} a4 battery={battery} />
         </View>
       </MemoCard>
     );
   }
   const chartW = Math.max(boxW, daily.length * APP_DAY_W + PAD_L + PAD_R);
   return (
-    <MemoCard title="毎日の距離と電池">
-      <Legend />
+    <MemoCard title={title}>
+      <Legend battery={battery} empty={empty} />
       <View onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))} accessible accessibilityLabel={label}>
         {boxW > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={chartW > boxW}>
-            <Chart daily={daily} width={chartW} height={220} />
+            <Chart daily={daily} width={chartW} height={220} battery={battery} />
           </ScrollView>
         ) : null}
       </View>
@@ -182,11 +227,21 @@ export function DailyChart({ daily, a4, width }: { daily: MemoData['daily']; a4?
 export function HomeChargeCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
   const t = a4 ? { fontSize: 12, lineHeight: 18 } : undefined;
   const tb = a4 ? { fontSize: 13, lineHeight: 19 } : undefined;
+  const lv = m.home.level;
+  const tone =
+    lv === 'ok'
+      ? { bg: Colors.okTint, fg: Colors.ok }
+      : lv === 'tight'
+        ? { bg: Colors.warnTint, fg: Colors.warn }
+        : lv === 'short'
+          ? { bg: Colors.emptyTint, fg: Colors.empty }
+          : { bg: Colors.evTint, fg: Colors.navy };
   return (
     <MemoCard title="家での充電" a4={a4} style={a4 ? { flex: 1 } : undefined}>
-      <View style={[styles.verdict, a4 && { minHeight: 36, paddingVertical: 6 }]}>
-        {m.home.ok ? <Check size={a4 ? 16 : 20} color={Colors.navy} /> : <Icon sf="exclamationmark.circle" md="error" size={a4 ? 16 : 20} color={Colors.navy} />}
-        <ThemedText type="bold" style={[{ color: Colors.navy }, tb]}>
+      {/* 判定（記録タブの結果と同じ言葉と色。足りる＝緑・ぎりぎり＝黄・足りない＝赤） */}
+      <View style={[styles.verdict, { backgroundColor: tone.bg }, a4 && { minHeight: 36, paddingVertical: 6 }]}>
+        {lv === 'ok' ? <Check size={a4 ? 16 : 20} color={tone.fg} /> : <Alert size={a4 ? 16 : 20} color={tone.fg} />}
+        <ThemedText type="bold" style={[{ color: tone.fg, flexShrink: 1 }, tb]}>
           {m.home.verdict}
         </ThemedText>
       </View>
@@ -233,6 +288,17 @@ export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
       </MemoCard>
     );
   }
+  if (!m.cost.show) {
+    return (
+      <MemoCard a4={a4} style={a4 ? { flex: 1 } : undefined}>
+        <View style={[styles.center, { flex: 1, justifyContent: 'center' }]}>
+          <ThemedText type="bold" style={[{ color: Colors.navy, textAlign: 'center' }, a4 && { fontSize: 13, lineHeight: 19 }]}>
+            家で充電できる環境があると、EVの結果を見られます
+          </ThemedText>
+        </View>
+      </MemoCard>
+    );
+  }
   const max = Math.max(m.cost.gas, m.cost.ev, 1);
   const year = Math.round(Math.abs(m.cost.yearDiff) / 1000) / 10;
   return (
@@ -255,6 +321,13 @@ export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
       <ThemedText type="note" color="sub" style={[{ textAlign: 'center' }, small]}>
         1年にすると 約{year}万円 の差（目安）
       </ThemedText>
+      {m.cost.shortKm > 0 ? (
+        <ThemedText type="note" color="sub" style={[{ textAlign: 'center' }, small]}>
+          {a4
+            ? `足りなかった約${formatKm(m.cost.shortKm)}km分は含めていません`
+            : `足りなかった約${formatKm(m.cost.shortKm)}km分は、燃料代の比べに含めていません`}
+        </ThemedText>
+      ) : null}
     </MemoCard>
   );
 }
@@ -344,7 +417,7 @@ export function NoteCard({ note, onChange }: { note: string; onChange: (v: strin
 }
 
 /** A4 の枠の中のメモの大きさ（文字を小さくする・切るときの見積もりに使う） */
-export const A4_NOTE_BOX = { width: 300, height: 150 };
+export const A4_NOTE_BOX = { width: 300, height: 130 };
 
 export function NoteCardA4({ text, size }: { text: string; size: number }) {
   return (
@@ -454,6 +527,12 @@ const styles = themed(() =>
       width: 18,
       flexDirection: 'row',
       justifyContent: 'space-between',
+    },
+    legendEmpty: {
+      width: 14,
+      height: 14,
+      borderRadius: 7,
+      backgroundColor: Colors.empty,
     },
     verdict: {
       flexDirection: 'row',

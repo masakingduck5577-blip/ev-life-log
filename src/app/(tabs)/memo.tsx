@@ -102,7 +102,7 @@ export default function MemoScreen() {
           m ? (
             <Pressable
               role="button"
-              aria-label="共有（A4の画像を作る）"
+              aria-label="結果を共有する"
               onPress={make}
               hitSlop={6}
               style={({ pressed }) => [styles.headBtn, pressed && { opacity: 0.7 }]}>
@@ -118,14 +118,14 @@ export default function MemoScreen() {
         ) : (
           <>
             <RingCard days={progress.days} km={m.km} trips={m.trips} seenKey={seenKey} period={periodText(m)} />
-            <DailyChart daily={m.daily} />
+            <DailyChart daily={m.daily} battery={m.cost.show} />
             <HomeChargeCard m={m} />
             <CostCard m={m} />
             <AsksCard memo={memo} onToggle={(id) => save({ ...memo, asks: { ...memo.asks, [id]: !memo.asks[id] } })} />
             <NoteCard note={memo.note} onChange={(note) => save({ ...memo, note })} />
             <UsedValuesCard m={m} />
             <Button
-              label={phase.kind === 'making' ? '画像を作っています' : '結果を共有する（A4の画像）'}
+              label={phase.kind === 'making' ? '画像を作っています' : '結果を共有する'}
               disabled={phase.kind === 'making'}
               onPress={make}
             />

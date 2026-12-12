@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
-import Svg, { Circle, G, Line, Path, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import { SAFE_SOC, type SocPoint } from '@/analysis/ev';
 import { Colors, Spacing } from '@/constants/theme';
@@ -32,8 +32,8 @@ type Props = {
   /** 記録した日数（暦） */
   days: number;
   normal: SocPoint[];
-  /** 外で充電した所（印を出す） */
-  charges: SocPoint[];
+  /** 電池が0%になった所（赤い印を出す） */
+  empties: SocPoint[];
   /** 今の時刻。記録中なら縦線と「今日」「いま○%」を出す。null なら出さない */
   now: number | null;
 };
@@ -41,9 +41,9 @@ type Props = {
 /**
  * 電池の残り（見本 v4 の B）。線は青1色で、下を薄い青で塗る。安心ライン20%は点線。
  * 今日の位置に縦線と「今日 12/6（土）」、今の残り（「いま65%」）。これからの日は薄い灰色の帯。
- * 外で充電した所に印。凡例や説明の文は出さない。7日より多いときは横に送って見る（最初は新しい日）。
+ * 0%になった所に赤い印（0%より下にはしない）。凡例や説明の文は出さない。7日より多いときは横に送って見る（最初は新しい日）。
  */
-export function SocChart({ start, days, normal, charges, now }: Props) {
+export function SocChart({ start, days, normal, empties, now }: Props) {
   const [width, setWidth] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
   const slots = Math.max(days, VISIBLE_DAYS);
@@ -67,7 +67,7 @@ export function SocChart({ start, days, normal, charges, now }: Props) {
       style={styles.row}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       accessible
-      accessibilityLabel={`電池の残りのグラフ。最も減ったとき${minSoc}%${showNow ? `、いま${nowSoc}%` : ''}`}>
+      accessibilityLabel={`電池の残りのグラフ。最も減ったとき${minSoc}%${empties.length ? '、0%になったところがあります' : ''}${showNow ? `、いま${nowSoc}%` : ''}`}>
       {/* 目盛り（%） */}
       <View style={{ width: AXIS_W, height: PAD_TOP + H + 44 }}>
         {TICKS.map((v) => (
@@ -95,11 +95,13 @@ export function SocChart({ start, days, normal, charges, now }: Props) {
               {/* 安心ライン 20%（点線。塗りの上に引く） */}
               <Line x1={0} x2={plotW} y1={y(SAFE_SOC)} y2={y(SAFE_SOC)} stroke={Colors.sub} strokeWidth={1.5} strokeDasharray="5 4" />
               <Polyline points={points} fill="none" stroke={Colors.ev} strokeWidth={2.5} strokeLinejoin="round" />
-              {/* 外で充電した所 */}
-              {charges.map((c) => (
-                <G key={c.t} x={x(c.t)} y={y(c.soc)}>
-                  <Circle r={9} fill="#FFFFFF" stroke={Colors.ev} strokeWidth={2} />
-                  <Path d="M1.2 -5.5 L-3.5 0.8 L-0.4 0.8 L-1.2 5.5 L3.5 -0.8 L0.4 -0.8 Z" fill={Colors.ev} />
+              {/* 0%になった所（赤い丸に「!」） */}
+              {empties.map((c) => (
+                <G key={c.t} x={x(c.t)} y={y(0) - 10}>
+                  <Circle r={9} fill={Colors.empty} stroke="#FFFFFF" strokeWidth={1.5} />
+                  <SvgText y={5} fontSize={13} fontWeight="800" fontFamily={SVG_FONT} textAnchor="middle" fill="#FFFFFF">
+                    !
+                  </SvgText>
                 </G>
               ))}
               {/* 今日 */}

@@ -21,7 +21,16 @@ const HIDE_IN_APP_CSS = [
   'footer [data-act="rentalGo"]',
 ].join(',') + '{display:none!important}';
 
-const INJECT = `(function(){if(document.getElementById('evll-app'))return;var s=document.createElement('style');s.id='evll-app';s.textContent=${JSON.stringify(HIDE_IN_APP_CSS)};(document.head||document.documentElement).appendChild(s);})();true;`;
+/**
+ * 結論の3つの欄（維持費・補助金・○○より安くなるのは）：スマホの幅では、値が長いと見出しが1文字ずつ縦に並ぶ。
+ * 見出しは縮めず、入らないときは値を次の行（右寄せ）に送る。
+ */
+const FIX_IN_APP_CSS =
+  '.st-grid div{flex-wrap:wrap;row-gap:4px}' +
+  '.st-grid span{flex-shrink:0;max-width:100%}' +
+  '.st-grid b{margin-left:auto}';
+
+const INJECT = `(function(){if(document.getElementById('evll-app'))return;var s=document.createElement('style');s.id='evll-app';s.textContent=${JSON.stringify(HIDE_IN_APP_CSS + FIX_IN_APP_CSS)};(document.head||document.documentElement).appendChild(s);})();true;`;
 
 /** シミュレーションタブ（iPhone・Android）：Web 版シミュレーターを WebView で開く */
 export default function SimulationScreen() {

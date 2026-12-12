@@ -3,13 +3,12 @@
  */
 
 import { boxAround, chargersInBox } from '@/data/chargers';
-import { EVS, MODEL, type Charger } from '@/data/simulator';
+import { MODEL, type Charger } from '@/data/simulator';
 import { DAY_MS } from '@/lib/clock';
 import { jstMidnight } from '@/lib/format';
 import type { LocationPoint } from '@/location/source';
 
 import { calcEv, type EvInput, type EvResult } from './ev';
-import { acFullKwh } from './model';
 import { distanceM, nearBox, type LatLng } from './geo';
 import { applyRouteMemory } from './route-memory';
 import { detectStops, detectTrips, addStopCandidates, estimateHomeCandidates, type HomeCandidate, type Stop, type Trip } from './trips';
@@ -183,68 +182,35 @@ export function spotsNearRoute(carTrips: Trip[]): SpotNearRoute[] {
 /* ---------- EVに乗っている人：あなたの充電代（E3） ---------- */
 
 export type OwnChargeCost = {
-  /** 記録した日数の充電代 */
+  /** 記録した日数の充電代（家の充電だけ。外での充電は計算に入れない） */
   totalYen: number;
   perKmYen: number;
-  homeYen: number;
-  publicYen: number;
   homeKwh: number;
-  publicKwh: number;
-  publicCount: number;
-  /** 金額を入れた充電の回数 */
-  paidKnown: number;
+  /** 同じ距離をガソリン車で走ったとき（EVで走れた距離） */
   gasYen: number;
   /** 夜が安いプランにしたら（目安） */
   nightPlanYen: number | null;
-  usedKwh: number;
+  /** EVで走れた距離 */
+  evKm: number;
 };
 
 /** 夜間に充電するときの単価（円/kWh、目安。model.js の「夜間に充電する」） */
 export const NIGHT_PLAN_PRICE = MODEL.elec.plans.night.price;
 
-export function ownChargeCost(a: Analysis, input: EvInput, answers: Answers): OwnChargeCost {
-  const ev = EVS[input.evKey] ?? EVS['n-one-e'];
-  const used = a.ev.normal.usedKwh;
-  let publicKwh = 0;
-  let publicYen = 0;
-  let paidKnown = 0;
-  let publicCount = 0;
-  for (const cs of a.chargerStops) {
-    const ans = answers.charges?.[cs.stop.id];
-    if (!ans?.charged) continue;
-    publicCount++;
-    const kw = cs.charger.type === 'quick' ? Math.min(cs.charger.kw ?? 50, ev.quickKw) : Math.min(cs.charger.kw ?? 6, ev.acKw);
-    // 入れた量の推定（コンセント側の kWh）：止めていた時間 × 速さ。ただし、1回で入るのは電池の60%分まで
-    // （0→100%に入るコンセント側の量 × 0.6）、記録した日数で入れた量は、走って使った量まで（仮）
-    const kwh = Math.max(0, Math.min((cs.stop.durationMin / 60) * kw, acFullKwh(ev.whPerKm, ev.rangeKm) * 0.6, used - publicKwh));
-    publicKwh += kwh;
-    if (ans.yen != null && ans.yen >= 0) {
-      publicYen += ans.yen;
-      paidKnown++;
-    } else {
-      publicYen += kwh * input.publicPrice;
-    }
-  }
-  // 残りは家で入れたと推定する（家で充電できない人は、外で入れたとして外の単価で。家の分は0円）
-  const restKwh = Math.max(0, used - publicKwh);
-  const homeYen = input.homeEnv === 'none' ? 0 : restKwh * input.homePrice;
-  if (input.homeEnv === 'none') publicYen += restKwh * input.publicPrice;
-  const totalYen = homeYen + publicYen;
+/**
+ * EVに乗っている人の充電代：家の充電だけで計算する（外での充電は計算に入れない）。
+ * EVで走れた分の購入電力量 × 家の電気の単価。0%になったあとの距離は入れない
+ */
+export function ownChargeCost(a: Analysis, input: EvInput): OwnChargeCost {
+  const kwh = a.ev.normal.usedKwh;
+  const totalYen = kwh * input.homePrice;
   return {
     totalYen,
-    perKmYen: a.carKm > 0 ? totalYen / a.carKm : 0,
-    homeYen,
-    publicYen,
-    homeKwh: input.homeEnv === 'none' ? 0 : restKwh,
-    publicKwh: publicKwh + (input.homeEnv === 'none' ? restKwh : 0),
-    publicCount,
-    paidKnown,
+    perKmYen: a.ev.evKm > 0 ? totalYen / a.ev.evKm : 0,
+    homeKwh: kwh,
     gasYen: a.ev.cost.gas,
-    nightPlanYen:
-      input.homeEnv !== 'none' && input.homePrice > NIGHT_PLAN_PRICE
-        ? restKwh * NIGHT_PLAN_PRICE + publicYen
-        : null,
-    usedKwh: used,
+    nightPlanYen: input.homePrice > NIGHT_PLAN_PRICE ? kwh * NIGHT_PLAN_PRICE : null,
+    evKm: a.ev.evKm,
   };
 }
 

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { formatTimes, TANK_L } from '@/analysis/ev';
+import { formatKm, formatTimes, TANK_L, type VerdictLevel } from '@/analysis/ev';
 import { Section } from '@/components/screen';
 import { Colors, Radius, Spacing, themed } from '@/constants/theme';
 import { co2Reduction } from '@/data/co2';
@@ -74,13 +74,12 @@ function EvHeader({ result, own }: { result: AnalysisResult; own?: boolean }) {
 export function EvResultCard({ result }: { result: AnalysisResult }) {
   const actions = useRecordingActions();
   const ev = result.analysis.ev;
-  const homeCharge = result.evInput.homeEnv !== 'none';
   // 差は、画面に出す2つの金額（10円単位）から出す（見かけの10円のずれを出さない）
   const diff = roundYen(ev.cost.gas) - roundYen(ev.cost.ev);
   const max = Math.max(ev.cost.gas, ev.cost.ev, 1);
   const gasEvery = everyDays(ev.days, ev.cost.gasLiters / TANK_L);
-  const outCount = homeCharge ? ev.normal.publicCharges : ev.publicCount;
-  const ok = ev.verdict.level === 'ok';
+  const noHome = ev.verdict.level === 'noHome';
+  const short = ev.normal.shortKm;
 
   return (
     <View style={styles.card}>
@@ -91,52 +90,72 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
         valueSuffix="だったら"
         onChange={(evKey) => void actions.updateSettings({ evKey })}
       />
-      <View style={styles.verdictBox}>
-        <Icon sf={ok ? 'checkmark' : 'exclamationmark.circle'} md={ok ? 'check' : 'error'} size={22} color={Colors.navy} />
-        <ThemedText type="bold" style={styles.verdictText}>
-          {ev.verdict.text}
-        </ThemedText>
-      </View>
+      <Verdict level={ev.verdict.level} text={ev.verdict.text} />
 
-      <View style={styles.diff} accessible accessibilityLabel={`燃料代の差（${ev.days}日間）${formatYen(Math.abs(diff))}${diff >= 0 ? '安い' : '高い'}`}>
-        <ThemedText type="note" color="sub">
-          燃料代の差（{ev.days}日間）
-        </ThemedText>
-        <View style={styles.diffRow}>
-          <ThemedText style={styles.diffNum}>{formatNumber(Math.abs(diff))}</ThemedText>
-          <ThemedText type="bold" style={{ color: Colors.navy }}>
-            円 {diff >= 0 ? '安い' : '高い'}
-          </ThemedText>
-        </View>
-      </View>
+      {/* 家で充電できない人には、燃料代と電池のグラフを出さない */}
+      {noHome ? null : (
+        <>
+          <View style={styles.diff} accessible accessibilityLabel={`燃料代の差（${ev.days}日間）${formatYen(Math.abs(diff))}${diff >= 0 ? '安い' : '高い'}`}>
+            <ThemedText type="note" color="sub">
+              燃料代の差（{ev.days}日間）
+            </ThemedText>
+            <View style={styles.diffRow}>
+              <ThemedText style={styles.diffNum}>{formatNumber(Math.abs(diff))}</ThemedText>
+              <ThemedText type="bold" style={{ color: Colors.navy }}>
+                円 {diff >= 0 ? '安い' : '高い'}
+              </ThemedText>
+            </View>
+            {short > 0 ? (
+              <ThemedText type="note" color="sub" style={{ textAlign: 'center' }}>
+                足りなかった約{formatKm(short)}km分は、燃料代の比べに含めていません
+              </ThemedText>
+            ) : null}
+          </View>
 
-      <View style={styles.compare}>
-        <CompareRow
-          title="今の車"
-          sub="ガソリン"
-          yen={ev.cost.gas}
-          share={ev.cost.gas / max}
-          barColor="#B9C2D0"
-          notes={[{ icon: { sf: 'fuelpump', md: 'local_gas_station' }, label: '給油', value: gasEvery ?? '行かない' }]}
-        />
-        <View style={styles.compareDivider} />
-        <CompareRow
-          title="EV"
-          sub="電気"
-          yen={ev.cost.ev}
-          share={ev.cost.ev / max}
-          barColor={Colors.ev}
-          notes={[
-            { icon: { sf: 'house', md: 'home' }, label: '家で充電', value: homeCharge ? `${ev.normal.homeCharges}回` : 'できない' },
-            {
-              icon: { sf: 'powerplug', md: 'power' },
-              label: '出先の充電',
-              value: outCount > 0 ? `${homeCharge ? '' : '約'}${formatTimes(outCount)}` : 'なし',
-            },
-          ]}
-        />
-      </View>
-      <CalcLinks />
+          <View style={styles.compare}>
+            <CompareRow
+              title="今の車"
+              sub="ガソリン"
+              yen={ev.cost.gas}
+              share={ev.cost.gas / max}
+              barColor="#B9C2D0"
+              notes={[{ icon: { sf: 'fuelpump', md: 'local_gas_station' }, label: '給油', value: gasEvery ?? '行かない' }]}
+            />
+            <View style={styles.compareDivider} />
+            <CompareRow
+              title="EV"
+              sub="電気"
+              yen={ev.cost.ev}
+              share={ev.cost.ev / max}
+              barColor={Colors.ev}
+              notes={[{ icon: { sf: 'house', md: 'home' }, label: '家で充電', value: `${ev.normal.homeCharges}回` }]}
+            />
+          </View>
+          <CalcLinks />
+        </>
+      )}
+    </View>
+  );
+}
+
+/** 判定の1行。足りる＝薄い緑、ぎりぎり＝薄い黄、足りない＝薄い赤（印と文でも伝える） */
+function Verdict({ level, text }: { level: VerdictLevel; text: string }) {
+  const tone =
+    level === 'ok'
+      ? { bg: Colors.okTint, fg: Colors.ok }
+      : level === 'tight'
+        ? { bg: Colors.warnTint, fg: Colors.warn }
+        : level === 'short'
+          ? { bg: Colors.emptyTint, fg: Colors.empty }
+          : { bg: Colors.evTint, fg: Colors.navy };
+  const icon: IconName =
+    level === 'ok' ? { sf: 'checkmark', md: 'check' } : level === 'noHome' ? { sf: 'house', md: 'home' } : { sf: 'exclamationmark.circle', md: 'error' };
+  return (
+    <View style={[styles.verdictBox, { backgroundColor: tone.bg }]}>
+      <Icon sf={icon.sf} md={icon.md} size={22} color={tone.fg} />
+      <ThemedText type="bold" style={[styles.verdictText, { color: tone.fg }]}>
+        {text}
+      </ThemedText>
     </View>
   );
 }
@@ -260,16 +279,36 @@ export function BatterySection({ result }: { result: AnalysisResult }) {
         start={jstMidnight(normal.days[0].dayStart)}
         days={normal.days.length}
         normal={normal.trace}
-        charges={normal.charges}
+        empties={normal.empties}
         now={recording ? now : null}
       />
       {/* グラフの大事な数字は、文字でも出す（色だけで伝えない） */}
       <View>
         <ResultRow label="最も減ったとき" value={`${Math.round(low.minSoc)}%`} sub={formatShortDate(low.dayStart)} />
         <ResultRow label="家での充電" value={`${normal.homeCharges}回`} />
-        <ResultRow label="外での充電" value={`${normal.publicCharges}回`} sub="外出中に20%まで減ったとき" />
       </View>
+      {/* 0%になった日：赤い印と「足りません（あと約○km分）」（色だけにしない） */}
+      {normal.days.filter((d) => d.shortKm > 0).map((d) => (
+        <View key={d.dayStart} style={styles.emptyRow}>
+          <EmptyMark />
+          <ThemedText type="note" style={{ flex: 1 }}>
+            {formatShortDate(d.dayStart)}
+          </ThemedText>
+          <ThemedText type="note" style={{ color: Colors.empty, fontWeight: 700 }}>
+            足りません（あと約{formatKm(d.shortKm)}km分）
+          </ThemedText>
+        </View>
+      ))}
     </Section>
+  );
+}
+
+/** 電池が0%になった印（赤い丸に「!」） */
+export function EmptyMark({ size = 18 }: { size?: number }) {
+  return (
+    <View style={[styles.emptyMark, { width: size, height: size, borderRadius: size / 2 }]} aria-hidden>
+      <ThemedText style={{ color: '#FFFFFF', fontSize: 13, lineHeight: size - 2, fontWeight: 800 }}>!</ThemedText>
+    </View>
   );
 }
 
@@ -283,9 +322,10 @@ function everyDays(days: number, count: number): string | null {
 
 /** CO2：ガソリン車と比べて減らせる量（小さなカード）。全国平均の電気で計算した概算 */
 export function Co2Section({ result }: { result: AnalysisResult }) {
-  const { carKm, ev } = result.analysis;
+  const { ev } = result.analysis;
   // 燃費は費用の計算と同じ（計算に使った燃費）。全国平均の電気で計算した概算（出典は「データについて」）
-  const { reduction } = co2Reduction(carKm, ev.normal.usedKwh, ev.gasKmPerL);
+  // 燃料代と同じく、EVで走れた距離（0%になる前）で比べる
+  const { reduction } = co2Reduction(ev.evKm, ev.normal.usedKwh, ev.gasKmPerL);
   const perYear = (reduction / ev.days) * 365;
   const kg = (n: number) => (Math.abs(n) >= 100 ? formatNumber(Math.round(n)) : n.toFixed(1));
   return (
@@ -294,20 +334,6 @@ export function Co2Section({ result }: { result: AnalysisResult }) {
         <ResultRow label={`${ev.days}日間`} value={`${kg(Math.max(0, reduction))}kg`} />
         <ResultRow label="1年あたり" value={`約${kg(Math.max(0, perYear))}kg`} />
       </View>
-    </Section>
-  );
-}
-
-/** 4. ほかの結果（別の画面） */
-export function MoreResultsSection({ result, ownEv }: { result: AnalysisResult; ownEv: boolean }) {
-  return (
-    <Section title="ほかの結果" icon={{ sf: 'list.bullet', md: 'list' }}>
-      <LinkRow
-        title="通った道の充電スポット"
-        description={`近くに ${result.analysis.spots.length}か所`}
-        onPress={() => router.push('/result/spots')}
-      />
-      {!ownEv ? <LinkRow title="費用・補助金と相談メモ" onPress={() => router.push('/result/cost')} /> : null}
     </Section>
   );
 }
@@ -339,6 +365,17 @@ const styles = themed(() =>
       borderRadius: Radius.md,
       padding: Spacing.three,
       gap: Spacing.three,
+    },
+    emptyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      minHeight: 32,
+    },
+    emptyMark: {
+      backgroundColor: Colors.empty,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     verdictBox: {
       flexDirection: 'row',

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 
+import { formatKm } from '@/analysis/ev';
 import { Colors, MinTouch, Spacing, themed } from '@/constants/theme';
 import { dateKey, formatShortDate } from '@/lib/format';
 
@@ -13,6 +14,8 @@ export type DayCard = {
   km: number;
   /** その日の電池の残りがいちばん減ったとき（%）。分からなければ null */
   minSoc: number | null;
+  /** 0%になったあとに走った距離（0なら足りた日）。0%の日は赤い印と「足りません」 */
+  shortKm: number;
   today: boolean;
   needsCheck: boolean;
 };
@@ -59,7 +62,7 @@ function DayRow({ day: d, last }: { day: DayCard; last: boolean }) {
   return (
     <Pressable
       role="listitem"
-      aria-label={`${formatShortDate(d.dayStart)}${d.today ? '、今日' : ''}、${km}km${d.minSoc != null ? `、電池が最も減ったとき${d.minSoc}%` : ''}${d.needsCheck ? '、確認が必要' : ''}`}
+      aria-label={`${formatShortDate(d.dayStart)}${d.today ? '、今日' : ''}、${km}km${d.minSoc != null ? `、電池が最も減ったとき${d.minSoc}%` : ''}${d.shortKm > 0 ? `、足りません（あと約${formatKm(d.shortKm)}km分）` : ''}${d.needsCheck ? '、確認が必要' : ''}`}
       onPress={() => router.push({ pathname: '/day', params: { date: dateKey(d.dayStart) } })}
       style={({ pressed }) => [styles.row, !last && styles.rowLine, pressed && { opacity: 0.7 }]}>
       <View style={{ width: DATE_W }}>
@@ -93,7 +96,22 @@ function DayRow({ day: d, last }: { day: DayCard; last: boolean }) {
         </ThemedText>
       </View>
       <View style={styles.battery}>
-        {d.minSoc != null ? (
+        {d.minSoc != null && d.shortKm > 0 ? (
+          // 0%になった日：赤い印と「足りません（あと約○km分）」（色だけにしない）
+          <View style={styles.empty}>
+            <View style={styles.emptyHead}>
+              <View style={styles.emptyMark}>
+                <ThemedText style={styles.emptyMarkText}>!</ThemedText>
+              </View>
+              <ThemedText type="note" style={styles.emptyText}>
+                0% 足りません
+              </ThemedText>
+            </View>
+            <ThemedText type="note" style={styles.emptyText}>
+              あと約{formatKm(d.shortKm)}km分
+            </ThemedText>
+          </View>
+        ) : d.minSoc != null ? (
           <>
             <BatteryIcon percent={d.minSoc} />
             <ThemedText type="note" color="sub" style={{ color: Colors.ink }}>
@@ -140,6 +158,32 @@ export function BigNumber({ label, value, unit }: { label: string; value: string
 
 const styles = themed(() =>
   StyleSheet.create({
+    empty: {
+      gap: 0,
+    },
+    emptyHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.one,
+    },
+    emptyMark: {
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      backgroundColor: Colors.empty,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyMarkText: {
+      color: '#FFFFFF',
+      fontSize: 12,
+      lineHeight: 14,
+      fontWeight: 800,
+    },
+    emptyText: {
+      color: Colors.empty,
+      fontWeight: 700,
+    },
     head: {
       flexDirection: 'row',
       alignItems: 'flex-end',

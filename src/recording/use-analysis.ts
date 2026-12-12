@@ -54,7 +54,7 @@ function computeAnalysis(
     const until = lastPoint ? Date.parse(lastPoint.t) : startedAt;
     const countedDays = counted ? counted.split(',').map(Number) : [];
     const analysis = analyze(points, { startedAt, days, until, evInput, answers, countedDays });
-    value = { analysis, evInput, own: ownChargeCost(analysis, evInput, answers) };
+    value = { analysis, evInput, own: ownChargeCost(analysis, evInput) };
   }
   cache = { key, value };
   return value;

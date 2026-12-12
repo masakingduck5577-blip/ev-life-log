@@ -92,7 +92,7 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
         </Group>
       ) : null}
 
-      <Group title="自宅で充電できますか" uses="家と外の充電の回数、電気代を家と外に分ける計算に使います">
+      <Group title="自宅で充電できますか" uses="電池の残り（家での充電）と電気代の計算に使います。外での充電は計算に入れません">
         {compact ? (
           // はじめの入力では、短い言葉で並べる
           <Segmented
@@ -112,6 +112,10 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
             />
           ))
         )}
+        {/* 「できない」の下に1行（家で充電できないと、EVの結果は出ない） */}
+        <ThemedText type="note" color="sub">
+          「できない」のときは、燃料代と電池の結果は出ません（家で充電できる環境があると、EVの結果を見られます）。
+        </ThemedText>
       </Group>
 
       {!compact ? <PriceForm value={value} onChange={onChange} /> : null}

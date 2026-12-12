@@ -50,7 +50,7 @@ export function MemoA4({ m, memo, ringDays, createdAt, ref }: { m: MemoData; mem
           <CostCard m={m} a4 />
         </View>
       </View>
-      <DailyChart daily={m.daily} a4 width={CONTENT_W - CARD_PAD * 2} />
+      <DailyChart daily={m.daily} a4 width={CONTENT_W - CARD_PAD * 2} battery={m.cost.show} />
       <View style={styles.row}>
         <View style={styles.half}>
           <HomeChargeCard m={m} a4 />

@@ -3,7 +3,7 @@
  *
  *   node scripts/make-test-data.mjs
  *
- * 出力：assets/test/scenario-a.json（点の列）
+ * 出力：assets/test/scenario-a.json（点の列）。c・d・e・f・g も同じ
  * 点の形は iPhone で取るものと同じ：{ t, lat, lng, speed(m/s), accuracy(m), activity }
  * 完成した運転の一覧は入れない（運転の判定はアプリ側のコードで行う）。
  *
@@ -511,6 +511,16 @@ function nikkoTrip(day, t) {
   t = ride('carFast', rev(ROAD_CITY_TO_NIKKO), t);
   return ride('car', rev(ROAD_HOME_TO_CITY), t);
 }
+/** 家に少しだけ（充電しない60分未満）寄ってから、もう一度日光へ往復（現地は15〜25分） */
+function nikkoAgain(t, waitMin) {
+  const P = PLACES.nikko.at;
+  t = stay(H, t, t + waitMin * MIN);
+  t = ride('car', ROAD_HOME_TO_CITY, t);
+  t = ride('carFast', ROAD_CITY_TO_NIKKO, t);
+  t = stay(P, t, t + between(15, 25) * MIN, false);
+  t = ride('carFast', rev(ROAD_CITY_TO_NIKKO), t);
+  return ride('car', rev(ROAD_HOME_TO_CITY), t);
+}
 const begin = (seed) => {
   rand = mulberry32(seed);
   out.length = 0;
@@ -578,6 +588,39 @@ function scenarioE() {
   return finish(t);
 }
 
+/* ---------- シナリオF：土曜に日光へ2往復と夜の食事（家の充電だけでは「ぎりぎり」：20%を下回るが0%にはならない） ---------- */
+function scenarioF() {
+  let t = begin(20261120);
+  for (let day = 1; day <= 5; day++) {
+    t = morningByCar(day, t);
+    t = eveningByCar(day, t, day === 3 ? 'super' : null);
+  }
+  t = nikkoTrip(6, t);
+  t = nikkoAgain(t, 30);
+  // 夜に町の西まで食事（片道約17km）
+  const CITY = ROAD_HOME_TO_CITY[ROAD_HOME_TO_CITY.length - 1];
+  t = stay(H, t, t + 30 * MIN);
+  t = ride('car', ROAD_HOME_TO_CITY, t);
+  t = stay(CITY, t, t + between(50, 70) * MIN);
+  t = ride('car', rev(ROAD_HOME_TO_CITY), t);
+  t = sundayShopping(7, t);
+  return finish(t);
+}
+
+/* ---------- シナリオG：土曜に日光へ3往復（家の充電だけでは「足りない」：途中で0%になる） ---------- */
+function scenarioG() {
+  let t = begin(20261121);
+  for (let day = 1; day <= 5; day++) {
+    t = morningByCar(day, t);
+    t = eveningByCar(day, t, day === 3 ? 'super' : null);
+  }
+  t = nikkoTrip(6, t);
+  t = nikkoAgain(t, 30);
+  t = nikkoAgain(t, 30);
+  t = sundayShopping(7, t);
+  return finish(t);
+}
+
 /* ---------- 書き出し ---------- */
 function write(file, points) {
   const path = join(ROOT, 'assets', 'test', file);
@@ -591,3 +634,5 @@ write('scenario-a.json', scenarioA());
 write('scenario-c.json', scenarioC());
 write('scenario-d.json', scenarioD());
 write('scenario-e.json', scenarioE());
+write('scenario-f.json', scenarioF());
+write('scenario-g.json', scenarioG());

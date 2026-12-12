@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { formatTimes, HOME_MIN_PARK_MIN, TANK_L, type EvResult } from '@/analysis/ev';
+import { formatKm, HOME_MIN_PARK_MIN, SAFE_SOC, TANK_L, type EvResult } from '@/analysis/ev';
 import { DEFAULT_CALC, MODEL_VERSION } from '@/analysis/model';
 import { Button } from '@/components/button';
 import { InfoBox } from '@/components/info-box';
@@ -69,10 +69,11 @@ export default function CalcScreen() {
   const input = result.evInput;
   const p = input.calc ?? DEFAULT_CALC;
   const { cost, normal } = ev;
-  const homeCharge = input.homeEnv !== 'none';
   const tags = tagsOf(settings, ev);
   const last = a.days[a.days.length - 1];
-  const km = ev.totalKm;
+  // 燃料代は、EVで走れた距離（0%になる前）で比べる
+  const km = ev.evKm;
+  const short = normal.shortKm;
   const months = normal.months;
   const low = normal.days.reduce((m, d) => (d.minSoc < m.minSoc ? d : m), normal.days[0]);
   const mainMonth = months.length ? months.reduce((m, x) => (x.km > m.km ? x : m), months[0]).month : null;
@@ -84,7 +85,7 @@ export default function CalcScreen() {
       ? `${n1(km)}km ÷ ${fx(feBase, 1)}km/L × ${num(input.gasPrice)}円 ＝ ${formatYen(cost.gas)}`
       : `${n1(km)}km ÷（${fx(feBase, 1)}km/L × ${fx(p.gasReal, 2)}）× ${num(input.gasPrice)}円 ＝ ${formatYen(cost.gas)}`;
   const gasTerms: Term[] = [
-    { value: `${n1(km)}km`, tag: 'record', what: '車で走った距離（車と判定した移動だけ）' },
+    { value: `${n1(km)}km`, tag: 'record', what: short > 0 ? `EVで走れた距離（車で走った${n1(ev.totalKm)}kmから、足りなかった${formatKm(short)}kmを除く）` : '車で走った距離（車と判定した移動だけ）' },
     {
       value: `${fx(feBase, 1)}km/L`,
       tag: ev.gasFeSource === 'default' ? 'guide' : 'input',
@@ -106,7 +107,7 @@ export default function CalcScreen() {
   );
   if (months.length > 1) kwhLines.push(`合計 ${n1(normal.usedKwh)}kWh`);
   const kwhTerms: Term[] = [
-    { value: `${n1(km)}km`, tag: 'record', what: '車で走った距離' },
+    { value: `${n1(km)}km`, tag: 'record', what: short > 0 ? 'EVで走れた距離' : '車で走った距離' },
     { value: `${ev.ev.whPerKm}Wh/km`, tag: 'maker', what: `${ev.ev.name}のカタログ電費（1km走るのに使う電気）` },
     { value: fx(p.evA, 3), tag: tags.evA, what: '電費の補正（カタログより実際は電気を多く使う分。1年の平均）' },
     ...months.map((m) => ({
@@ -116,40 +117,18 @@ export default function CalcScreen() {
     })),
   ];
 
-  // 家と外に分ける
-  const share = normal.usedSoc > 0 ? normal.publicSoc / normal.usedSoc : 0;
-  const splitLines = homeCharge
-    ? [
-        ...(normal.publicSoc > 0
-          ? [`外の分 ＝ ${n1(normal.usedKwh)}kWh × 外で入れた電池 ${n0(normal.publicSoc)}% ÷ 走って減った電池 ${n0(normal.usedSoc)}% ＝ ${n1(cost.publicKwh)}kWh`]
-          : ['外で充電しないので、全部が家の分']),
-        `家 ${n1(cost.homeKwh)}kWh × ${num(input.homePrice)}円 ＝ ${formatYen(cost.evHome)}`,
-        `外 ${n1(cost.publicKwh)}kWh × ${num(input.publicPrice)}円 ＝ ${formatYen(cost.evPublic)}`,
-        `電気代 ${formatYen(cost.evHome)} ＋ ${formatYen(cost.evPublic)} ＝ ${formatYen(cost.ev)}`,
-      ]
-    : [`家で充電できないので、全部が外の分`, `外 ${n1(cost.publicKwh)}kWh × ${num(input.publicPrice)}円 ＝ ${formatYen(cost.evPublic)}`];
-  const priceTerms: Term[] = [
-    ...(homeCharge ? [{ value: `${num(input.homePrice)}円`, tag: tags.homePrice, what: '家の電気 1kWhの値段' }] : []),
-    { value: `${num(input.publicPrice)}円`, tag: tags.publicPrice, what: '外の充電 1kWhの値段' },
-    ...(homeCharge && normal.publicSoc > 0
-      ? [{ value: `${Math.round(share * 100)}%`, tag: 'record' as Tag, what: '外で入れた電池の割合（記録した走り方で計算）' }]
-      : []),
-  ];
+  // 電気代（家の充電だけ。外での充電は計算に入れない）
+  const splitLines = [`家 ${n1(cost.homeKwh)}kWh × ${num(input.homePrice)}円 ＝ ${formatYen(cost.ev)}`];
+  const priceTerms: Term[] = [{ value: `${num(input.homePrice)}円`, tag: tags.homePrice, what: '家の電気 1kWhの値段' }];
 
-  // 充電の回数
-  const chargeLines = homeCharge
-    ? [
-        `家：家に${HOME_MIN_PARK_MIN}分以上止めて、電池が減っていたとき → ${normal.homeCharges}回`,
-        `　1回に入る電気 ＝ 止めた時間 × ${num(p.homeKw)}kW（100%まで）`,
-        `外：出かけている間に電池が${num(p.publicFrom)}%まで減ったとき（${num(p.publicTo)}%まで入れる）→ ${normal.publicCharges}回`,
-      ]
-    : [
-        `外：走って減った電池 ${n0(normal.usedSoc)}% ÷（${num(p.publicTo)}% − ${num(p.publicFrom)}%）＝ 約${formatTimes(ev.publicCount)}`,
-      ];
-  const chargeTerms: Term[] = [
-    ...(homeCharge ? [{ value: `${num(p.homeKw)}kW`, tag: tags.homeKw, what: '家の充電の速さ（200Vの普通充電）' }] : []),
-    { value: `${num(p.publicFrom)}%→${num(p.publicTo)}%`, tag: tags.publicSoc, what: '外で充電する残りと、入れる残り' },
+  // 家での充電
+  const chargeLines = [
+    `家に${HOME_MIN_PARK_MIN}分以上止めて、電池が減っていたとき → ${normal.homeCharges}回`,
+    `　1回に入る電気 ＝ 止めた時間 × ${num(p.homeKw)}kW（100%まで）`,
+    '外での充電は計算に入れません。足りないときは0%で止め、0%になったあとに走った距離を「足りなかった分」として数えます。',
+    ...(short > 0 ? [`足りなかった分：${normal.shortDays}日・約${formatKm(short)}km（約${n1(normal.shortKwh)}kWh）`] : []),
   ];
+  const chargeTerms: Term[] = [{ value: `${num(p.homeKw)}kW`, tag: tags.homeKw, what: '家の充電の速さ（200Vの普通充電）' }];
 
   // 電池の残り
   const fMain = mainMonth != null ? p.evA * p.season[mainMonth - 1] : p.evA;
@@ -158,6 +137,7 @@ export default function CalcScreen() {
     `走れる距離 ＝ ${ev.ev.rangeKm}km × ${fx(p.evA, 3)} × ${fx(fMain / p.evA, 2)} ＝ ${n0(rangeNow)}km${mainMonth != null ? `（${mainMonth}月）` : ''}`,
     `1km走ると減る電池 ＝ 100% ÷ ${n0(rangeNow)}km ＝ ${fx(100 / rangeNow, 2)}%`,
     `始めは100%。一番減ったとき ${Math.round(low.minSoc)}%（${formatShortDate(low.dayStart)}）`,
+    `判定：一度も${SAFE_SOC}%を下回らなければ「足りる」、${SAFE_SOC}%を下回ったが0%にならなければ「ぎりぎり」、0%になった日があれば「足りない」`,
   ];
   const socTerms: Term[] = [
     { value: `${ev.ev.rangeKm}km`, tag: 'maker', what: `${ev.ev.name}の一充電走行距離（カタログ）` },
@@ -178,25 +158,24 @@ export default function CalcScreen() {
     ),
     elec: (
       <Part
-        title={homeCharge ? '電気代（家と外）' : '電気代（外）'}
+        title="電気代（家）"
         lines={splitLines}
         terms={priceTerms}
         note={[
-          homeCharge ? '使った電気を、外で入れた電池の割合で家と外に分けています。' : '',
+          'EVで走れた分の電気を、家の電気の値段で計算しています。',
           `自宅の電気料金の目安（${MODEL.elec.area}・${MODEL.elec.refLabel}。燃料費調整 ${MODEL.elec.fuelAdj}円・再エネ賦課金 ${MODEL.elec.renew}円を含め、整数に丸めた値）：${plans.join('／')}。基本料金は含みません。`,
-          `外の充電は ${PARAMS.publicKwhPrice}円/kWh の概算です（各サービスの時間課金の料金ではありません）。`,
         ]
           .filter(Boolean)
           .join('\n')}
       />
     ),
-    charge: <Part title="充電の回数" lines={chargeLines} terms={chargeTerms} />,
+    charge: <Part title="家での充電" lines={chargeLines} terms={chargeTerms} />,
     soc: <Part title="電池の残り" lines={socLines} terms={socTerms} note="電池の残りは推定です。車に出る残りとは違うことがあります。" />,
     diff: (
       <Part
         title="燃料代の差"
         lines={[`ガソリン代 ${formatYen(cost.gas)} − 電気代 ${formatYen(cost.ev)} ＝ ${formatYen(roundYen(cost.gas) - roundYen(cost.ev))}`]}
-        note={`金額は10円単位に丸めています。給油の回数は、${n1(cost.gasLiters)}L ÷ タンク${TANK_L}L で数えています。`}
+        note={`金額は10円単位に丸めています。給油の回数は、${n1(cost.gasLiters)}L ÷ タンク${TANK_L}L で数えています。${short > 0 ? `足りなかった約${formatKm(short)}km分は、ガソリン代・電気代の両方に入れていません。` : ''}`}
       />
     ),
     trial: null,
@@ -232,7 +211,7 @@ const PARTS: { key: PartKey; label: string }[] = [
   { key: 'gas', label: 'ガソリン代' },
   { key: 'kwh', label: '走行電力' },
   { key: 'elec', label: '電気代' },
-  { key: 'charge', label: '充電回数' },
+  { key: 'charge', label: '家の充電' },
   { key: 'soc', label: '電池残量' },
   { key: 'diff', label: '燃料代の差' },
   { key: 'trial', label: '係数変更' },
@@ -272,12 +251,10 @@ function tagsOf(s: UserSettings, ev: EvResult) {
         : s.elecPlan !== MODEL.elec.defaultPlan
           ? 'input'
           : 'guide') as Tag,
-    publicPrice: (t.publicPrice != null ? 'trial' : 'guide') as Tag,
     gasReal: changed(p.gasReal, d.gasReal),
     evA: changed(p.evA, d.evA),
     season: (m: number) => changed(p.season[m - 1], d.season[m - 1]),
     homeKw: changed(p.homeKw, d.homeKw),
-    publicSoc: (p.publicFrom !== d.publicFrom || p.publicTo !== d.publicTo ? 'trial' : 'guide') as Tag,
   };
 }
 

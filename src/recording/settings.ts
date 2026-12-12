@@ -108,7 +108,7 @@ export function toEvInput(s: UserSettings): EvInput {
     gasFeKind: s.gasFeKind ?? 'real',
     gasPrice: price(t.gasPrice, base.gasPrice),
     homePrice: price(t.homePrice, base.homePrice),
-    publicPrice: price(t.publicPrice, base.publicPrice),
+    publicPrice: base.publicPrice,
     calc: resolveCalc(s.trial),
   };
 }

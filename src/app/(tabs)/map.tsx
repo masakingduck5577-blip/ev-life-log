@@ -15,12 +15,16 @@ import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
 import { GEO_ATTRIBUTION } from '@/analysis/rail';
 import {
   CHARGER_ATTRIBUTION,
+  CHARGER_BRANDS,
   CHARGER_INDEX,
+  chargerBrand,
   chargerById,
   chargerPointsInBox,
+  chargersInBox,
   nearestChargers,
   NEAREST_MAX_KM,
   prefsInBox,
+  type ChargerBrand,
   type ChargerDetail,
   type ChargerPoint,
 } from '@/data/chargers';
@@ -37,11 +41,22 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'normal', label: '普通' },
 ];
 
-/** 縮尺の決まり：これより広いと何も出さない／急速だけ出す（Leaflet のズーム。12で街1つくらい） */
-const ZOOM_QUICK = 10;
-const ZOOM_ALL = 12;
+/**
+ * 縮尺の決まり（Leaflet のズーム。13で駅のまわりくらい）：これより広いと、通った道の近くの充電スポットだけ出す。
+ * 広い範囲にたくさんの印を出すと地図が重くなるため
+ */
+const ZOOM_ALL = 13;
 /** 一度に出す印の上限（多すぎると地図が重くなる） */
-const MAX_PINS = 600;
+const MAX_PINS = 200;
+
+/** 会社の絞り込み（施設名から決める。src/data/chargers.ts の CHARGER_BRANDS） */
+type BrandFilter = 'all' | ChargerBrand;
+const BRAND_OPTIONS: { value: BrandFilter; label: string }[] = [
+  { value: 'all', label: 'すべての会社' },
+  ...CHARGER_BRANDS.map((b) => ({ value: b.id as BrandFilter, label: b.label })),
+  { value: 'other', label: 'その他' },
+];
+const matchBrand = (c: { name: string; network?: string | null }, b: BrandFilter) => b === 'all' || chargerBrand(c) === b;
 
 const match = (c: Charger, f: Filter) =>
   f === 'all' ? true : f === 'honda' ? isHondaCharge(c) : !isHondaCharge(c) && c.type === f;
@@ -73,6 +88,7 @@ async function getHereOnce(): Promise<{ lat: number; lng: number } | { error: st
 /** 充電マップのタブ：充電スポットと、自分が車で通った道 */
 export default function MapScreen() {
   const [filter, setFilter] = useState<Filter>('all');
+  const [brand, setBrand] = useState<BrandFilter>('all');
   const [view, setView] = useState<MapView | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [here, setHere] = useState<Here>({ state: 'idle' });
@@ -96,12 +112,12 @@ export default function MapScreen() {
   const nearPins = useMemo<MapMarker[]>(
     () =>
       spots
-        .filter((s) => match(s.charger, filter))
+        .filter((s) => match(s.charger, filter) && matchBrand(s.charger, brand))
         .map(({ charger: c }) => {
           const kind = isHondaCharge(c) ? 'honda' : c.type;
           return { id: c.id, lat: c.lat, lng: c.lng, kind, title: `${KIND_TITLE[kind]}（通った道の近く）` };
         }),
-    [spots, filter],
+    [spots, filter, brand],
   );
 
   // 見えている範囲と縮尺に合わせて、出す印を決める（範囲の県のファイルだけ読む）
@@ -109,17 +125,22 @@ export default function MapScreen() {
     if (!view) return { pins: nearPins, state: 'wait' as const, total: 0 };
     // 日を選んだときは、その日に通った道の近くだけ
     if (dayKey != null) return { pins: nearPins, state: 'day' as const, total: 0 };
-    if (view.zoom < ZOOM_QUICK) return { pins: nearPins, state: 'far' as const, total: 0 };
+    // 広い範囲では、通った道の近くだけ（ほかは出さない）
+    if (view.zoom < ZOOM_ALL) return { pins: nearPins, state: 'far' as const, total: 0 };
     if (!prefsInBox(view).length) return { pins: nearPins, state: 'nodata' as const, total: 0 };
-    const quickOnly = view.zoom < ZOOM_ALL;
-    // 通った道の近く（nearPins）は別に出すので、ここでは除く
-    const list = chargerPointsInBox(view).filter((p) => matchPoint(p, filter) && !nearIds.has(p.id) && (!quickOnly || p.kind !== 'normal'));
+    // 通った道の近く（nearPins）は別に出すので、ここでは除く。会社で絞るときは施設名が要るので詳細から選ぶ
+    const list: ChargerPoint[] =
+      brand === 'all'
+        ? chargerPointsInBox(view).filter((p) => matchPoint(p, filter) && !nearIds.has(p.id))
+        : chargersInBox(view)
+            .filter((c) => match(c, filter) && matchBrand(c, brand) && !nearIds.has(c.id))
+            .map((c) => ({ id: c.id, lat: c.lat, lng: c.lng, kind: isHondaCharge(c) ? 'honda' : c.type }));
     const pins: MapMarker[] = [
       ...nearPins,
       ...list.slice(0, MAX_PINS).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, kind: p.kind, title: KIND_TITLE[p.kind] })),
     ];
-    return { pins, state: quickOnly ? ('quick' as const) : ('all' as const), total: list.length };
-  }, [view, filter, nearIds, nearPins, dayKey]);
+    return { pins, state: 'all' as const, total: list.length };
+  }, [view, filter, brand, nearIds, nearPins, dayKey]);
 
   const detail = useMemo(() => {
     if (!selected) return null;
@@ -160,9 +181,7 @@ export default function MapScreen() {
       ? 'この日に車で通った道と、その近く（500m以内）の充電スポットです。印を押すと、地図の下に詳しく出ます。'
       : shown.state === 'far'
       ? '広い範囲なので、通った道の近くの充電スポットだけ出しています。拡大すると、ほかも出ます。'
-      : shown.state === 'quick'
-        ? '急速充電だけを出しています。もっと拡大すると普通充電も出ます。'
-        : shown.state === 'nodata'
+      : shown.state === 'nodata'
           ? `この範囲の充電スポットは、まだ載っていません（今は${COVERED}）。`
           : shown.total > MAX_PINS
             ? `多いので${MAX_PINS}か所まで出しています。拡大するとすべて出ます。`
@@ -184,6 +203,18 @@ export default function MapScreen() {
           </Pressable>
         ))}
       </View>
+      <Select
+        label="会社"
+        value={brand}
+        options={BRAND_OPTIONS}
+        onChange={(v) => {
+          setBrand(v as BrandFilter);
+          setSelected(null);
+        }}
+      />
+      <ThemedText type="note" color="sub">
+        会社は施設の名前から分けています。
+      </ThemedText>
       {days.length ? (
         <Select
           label="見る日"
@@ -226,10 +257,10 @@ export default function MapScreen() {
       <ThemedText type="note" color="sub">
         {CHARGER_ATTRIBUTION}
       </ThemedText>
-      <Section title={`${day ? `${formatShortDate(day.dayStart)}に` : ''}通った道の近く（500m以内）：${spots.filter((s) => match(s.charger, filter)).length}か所`}>
+      <Section title={`${day ? `${formatShortDate(day.dayStart)}に` : ''}通った道の近く（500m以内）：${spots.filter((s) => match(s.charger, filter) && matchBrand(s.charger, brand)).length}か所`}>
         {day && day.carTrips.length === 0 ? <ThemedText color="sub">この日は車での移動がありません。</ThemedText> : null}
         {spots
-          .filter((s) => match(s.charger, filter))
+          .filter((s) => match(s.charger, filter) && matchBrand(s.charger, brand))
           .slice(0, 10)
           .map(({ charger: c }) => (
             <Pressable key={c.id} onPress={() => pickOnMap(c.id)} style={styles.row} role="button" aria-label={`${c.name}の詳しい情報`}>

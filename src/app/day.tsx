@@ -4,13 +4,15 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { spotsNearRoute } from '@/analysis/analyze';
 import type { Trip } from '@/analysis/trips';
+import { formatKm } from '@/analysis/ev';
 import { Button } from '@/components/button';
+import { Icon } from '@/components/icon';
 import { InfoBox } from '@/components/info-box';
 import { chargerKindLabel, chargerMarker, isDriving, TRIP_LABEL } from '@/components/labels';
 import { MapLegend } from '@/components/map-legend';
 import { RouteMap } from '@/components/route-map';
+import { EmptyMark } from '@/components/result-summary';
 import type { MapMarker, MapPath } from '@/components/route-map.types';
-import { TripOverride } from '@/components/trip-override';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
@@ -106,14 +108,18 @@ export default function DayScreen() {
 
       {battery && day.carTrips.length ? (
         <Section title="EVだったら">
-          <View style={styles.evRow}>
+          <View style={[styles.evRow, battery.shortKm > 0 ? null : { borderBottomWidth: 0 }]}>
             <ThemedText style={{ flex: 1 }}>いちばん減ったとき</ThemedText>
             <ThemedText style={styles.evValue}>{Math.round(battery.minSoc)}%</ThemedText>
           </View>
-          <View style={[styles.evRow, { borderBottomWidth: 0 }]}>
-            <ThemedText style={{ flex: 1 }}>外での充電</ThemedText>
-            <ThemedText style={styles.evValue}>{battery.publicCharges}回</ThemedText>
-          </View>
+          {battery.shortKm > 0 ? (
+            <View style={[styles.evRow, { borderBottomWidth: 0, gap: Spacing.two }]}>
+              <EmptyMark />
+              <ThemedText type="bold" style={{ flex: 1, color: Colors.empty }}>
+                足りません（あと約{formatKm(battery.shortKm)}km分）
+              </ThemedText>
+            </View>
+          ) : null}
         </Section>
       ) : null}
 
@@ -136,8 +142,10 @@ export default function DayScreen() {
 }
 
 /**
- * 移動の1行（時刻・種類・距離）。迷った移動は、その行の中で「車／車ではない」を押して答える。
- * 車ではないと判断した移動（電車など）は、「車だった」に直せる。
+ * 移動の1行（時刻・種類・距離）。車の移動は、左の色の帯と「車」の札（紺地に白い文字・車のアイコン）で目立たせる。
+ * 車かどうか迷った移動だけ、地図をはじめから開いて「車でしたか？」と聞く。
+ * ほかの移動は確かめなくてよい：小さい文字の「地図」と「記録を変更」（車／車ではない を選び直す）だけ。
+ * 変更したら「記録を変更しました」と「元に戻す」を出す。
  */
 function TripRow({
   trip: t,
@@ -153,84 +161,109 @@ function TripRow({
   // 同じ道で同じ答えが2回続いていれば、聞かずにその答えにしている
   const auto = answer == null ? t.autoAnswer : undefined;
   const asking = t.needsAnswer && answer == null && auto == null;
-  const label = driving ? '運転中' : asking ? `${t.guess === 'car' ? '電車' : TRIP_LABEL[t.guess]}かも` : TRIP_LABEL[t.kind];
-  // 通った道は地図で見られる。「車かも」と聞いているときだけ、はじめから開き、答えたら閉じる（車・車ではないと判断した移動は閉じておく）
+  const isCar = t.kind === 'car';
+  const label = driving
+    ? '運転中'
+    : asking
+      ? `${t.guess === 'car' ? '電車' : TRIP_LABEL[t.guess]}かも`
+      : answer === 'transit'
+        ? '車ではない'
+        : TRIP_LABEL[t.kind];
+  // 地図は、迷った移動だけはじめから開く。答えたら閉じる
   const [mapOpen, setMapOpen] = useState(asking);
+  // 「記録を変更」で、車／車ではない を選び直す
+  const [editing, setEditing] = useState(false);
+  const hasMap = !driving && t.path.length > 1;
   const answerAndClose = (v: 'car' | 'transit' | null) => {
     setMapOpen(false);
+    setEditing(false);
     onAnswer(v);
   };
+  // 自動の判定から、本人が変えたか（迷って聞いた移動の答えは「変更」とは言わない）
+  const changed = !t.needsAnswer && answer != null && (answer === 'car') !== (t.guess === 'car');
+  const choosing = asking || editing;
   return (
-    <View style={[styles.trip, asking && styles.tripAsk]}>
+    <View style={[styles.trip, isCar && !asking && styles.tripCar, asking && styles.tripAsk]}>
       <View style={styles.tripHead}>
         <ThemedText color="sub" style={styles.tripTime}>
           {formatTime(t.start)}〜{driving ? '' : formatTime(t.end)}
         </ThemedText>
-        <ThemedText type="bold" style={{ flex: 1 }}>
-          {label}
-        </ThemedText>
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          <View style={[styles.kindChip, isCar && !asking ? styles.kindChipCar : null]}>
+            {isCar && !asking ? <Icon sf="car.fill" md="directions_car" size={16} color={Colors.onEv} /> : null}
+            <ThemedText type="bold" style={{ color: isCar && !asking ? Colors.onEv : Colors.ink }}>
+              {label}
+            </ThemedText>
+          </View>
+        </View>
         <ThemedText type="bold">{t.distanceKm < 10 ? t.distanceKm.toFixed(1) : Math.round(t.distanceKm)}km</ThemedText>
       </View>
-      {!driving && t.path.length > 1 ? (
-        <>
-          <Pressable
-            role="button"
-            aria-expanded={mapOpen}
-            onPress={() => setMapOpen((v) => !v)}
-            style={styles.mapToggle}>
-            <ThemedText type="note" style={styles.mapToggleText}>
-              {mapOpen ? '地図を閉じる' : '通った道を地図で確かめる'}
-            </ThemedText>
-          </Pressable>
-          {mapOpen ? (
-            <RouteMap
-              label={`${formatTime(t.start)}からの移動の地図`}
-              fitKey={t.id}
-              height={220}
-              paths={[{ points: t.path, kind: t.kind === 'car' ? 'car' : 'transit' }]}
-              markers={[
-                { id: `${t.id}-from`, kind: 'stop', lat: t.path[0].lat, lng: t.path[0].lng, title: `出発 ${formatTime(t.start)}` },
-                { id: `${t.id}-to`, kind: 'stop', lat: t.path[t.path.length - 1].lat, lng: t.path[t.path.length - 1].lng, title: `到着 ${formatTime(t.end)}` },
-              ]}
-            />
-          ) : null}
-        </>
+      {changed ? (
+        <ThemedText type="note" color="sub">
+          記録を変更しました（{isCar ? '車。計算に入れています' : '車ではない。計算に入れていません'}）
+        </ThemedText>
       ) : null}
-      {auto ? (
+      {hasMap && mapOpen ? (
+        <RouteMap
+          label={`${formatTime(t.start)}からの移動の地図`}
+          fitKey={t.id}
+          height={170}
+          paths={[{ points: t.path, kind: isCar ? 'car' : 'transit' }]}
+          markers={[
+            { id: `${t.id}-from`, kind: 'stop', lat: t.path[0].lat, lng: t.path[0].lng, title: `出発 ${formatTime(t.start)}` },
+            { id: `${t.id}-to`, kind: 'stop', lat: t.path[t.path.length - 1].lat, lng: t.path[t.path.length - 1].lng, title: `到着 ${formatTime(t.end)}` },
+          ]}
+        />
+      ) : null}
+      {auto && !editing ? (
         <View style={styles.autoRow}>
           <ThemedText type="note" color="sub" style={{ flex: 1 }}>
             同じ道の前の答えから「{auto === 'car' ? '車' : '車ではない'}」にしました
           </ThemedText>
-          <Button label="ちがう" variant="secondary" onPress={() => onAnswer(auto === 'car' ? 'transit' : 'car')} />
+          <Button label="記録を変更" variant="secondary" onPress={() => onAnswer(auto === 'car' ? 'transit' : 'car')} />
         </View>
-      ) : asking ? (
-        <>
-          <View style={styles.ask}>
-            <View style={styles.askMark}>
-              <ThemedText style={styles.askMarkText}>!</ThemedText>
-            </View>
-            <ThemedText type="bold">この移動は車でしたか？</ThemedText>
-          </View>
-          <View style={styles.row2}>
-            <View style={{ flex: 1 }}>
-              <Button label="車" variant="secondary" onPress={() => answerAndClose('car')} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button label="車ではない" variant="secondary" onPress={() => answerAndClose('transit')} />
-            </View>
-          </View>
-        </>
-      ) : t.needsAnswer ? (
-        <Button label="答えを直す" variant="secondary" onPress={() => onAnswer(null)} />
-      ) : t.guess !== 'car' && answer === 'transit' ? (
-        // 「車ではない」を確かめたあとは、説明を出さない（直したいときだけ押す）
-        <Pressable role="button" onPress={() => onAnswer(null)} style={styles.mapToggle}>
-          <ThemedText type="note" style={styles.mapToggleText}>
-            答えを直す
+      ) : choosing ? (
+        // 聞く枠は小さく：問いと2つのボタンを1行に
+        <View style={styles.askRow}>
+          <ThemedText type="bold" style={{ flexShrink: 1 }}>
+            車でしたか？
           </ThemedText>
-        </Pressable>
-      ) : t.guess !== 'car' ? (
-        <TripOverride trip={t} corrected={answer === 'car'} onChange={(v) => answerAndClose(v)} />
+          <View style={styles.askButtons}>
+            <Button label="車" variant="secondary" onPress={() => answerAndClose('car')} />
+            <Button label="車ではない" variant="secondary" onPress={() => answerAndClose('transit')} />
+          </View>
+        </View>
+      ) : null}
+      {/* 小さい文字のボタン：地図・記録を変更（元に戻す） */}
+      {!asking && !auto && !driving ? (
+        <View style={styles.links}>
+          {hasMap ? (
+            <Pressable role="button" aria-expanded={mapOpen} onPress={() => setMapOpen((v) => !v)} style={styles.mapToggle}>
+              <ThemedText type="note" style={styles.mapToggleText}>
+                {mapOpen ? '地図を閉じる' : '地図'}
+              </ThemedText>
+            </Pressable>
+          ) : null}
+          {editing ? (
+            <Pressable role="button" onPress={() => setEditing(false)} style={styles.mapToggle}>
+              <ThemedText type="note" style={styles.mapToggleText}>
+                やめる
+              </ThemedText>
+            </Pressable>
+          ) : changed ? (
+            <Pressable role="button" onPress={() => answerAndClose(null)} style={styles.mapToggle}>
+              <ThemedText type="note" style={styles.mapToggleText}>
+                元に戻す
+              </ThemedText>
+            </Pressable>
+          ) : (
+            <Pressable role="button" onPress={() => setEditing(true)} style={styles.mapToggle}>
+              <ThemedText type="note" style={styles.mapToggleText}>
+                記録を変更
+              </ThemedText>
+            </Pressable>
+          )}
+        </View>
       ) : null}
     </View>
   );
@@ -333,11 +366,33 @@ const styles = themed(() =>
       color: Colors.navy,
     },
     trip: {
-      gap: Spacing.two,
-      paddingVertical: Spacing.three,
+      gap: Spacing.one,
+      paddingVertical: Spacing.two,
       paddingHorizontal: Spacing.two,
       borderBottomWidth: 1,
       borderColor: Colors.line,
+    },
+    tripCar: {
+      borderLeftWidth: 4,
+      borderLeftColor: Colors.ev,
+      backgroundColor: Colors.evTint,
+      borderRadius: Radius.sm,
+      marginTop: Spacing.one,
+    },
+    kindChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.one,
+      paddingHorizontal: Spacing.two,
+      paddingVertical: 2,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      backgroundColor: Colors.panel,
+    },
+    kindChipCar: {
+      backgroundColor: Colors.ev,
+      borderColor: Colors.ev,
     },
     tripAsk: {
       backgroundColor: Colors.evTint,
@@ -356,24 +411,19 @@ const styles = themed(() =>
       alignItems: 'center',
       gap: Spacing.two,
     },
-    ask: {
+    askRow: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: Spacing.two,
     },
-    askMark: {
-      width: 20,
-      height: 20,
-      borderRadius: 10,
-      backgroundColor: Colors.ev,
-      alignItems: 'center',
-      justifyContent: 'center',
+    askButtons: {
+      flexDirection: 'row',
+      gap: Spacing.two,
+      marginLeft: 'auto',
     },
-    askMarkText: {
-      color: Colors.onEv,
-      fontSize: 14,
-      lineHeight: 18,
-      fontWeight: 800,
+    links: {
+      flexDirection: 'row',
+      gap: Spacing.four,
     },
     evRow: {
       flexDirection: 'row',
