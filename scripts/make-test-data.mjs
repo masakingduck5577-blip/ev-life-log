@@ -622,10 +622,36 @@ function scenarioG() {
 }
 
 /* ---------- 書き出し ---------- */
+/**
+ * 詰めた形にする（読むのは src/recording/test-data-pack.ts の unpackPoints）。
+ * 項目ごとに並べ、時刻（秒）・緯度・経度（×1,000,000）は1つ前との差にする。中身は点の列と同じ。
+ */
+function pack(points) {
+  const out = { v: 1, t: [], lat: [], lng: [], speed: [], accuracy: [], activity: '' };
+  let t = 0;
+  let lat = 0;
+  let lng = 0;
+  for (const p of points) {
+    const pt = Date.parse(p.t) / 1000;
+    const plat = Math.round(p.lat * 1e6);
+    const plng = Math.round(p.lng * 1e6);
+    out.t.push(pt - t);
+    out.lat.push(plat - lat);
+    out.lng.push(plng - lng);
+    out.speed.push(Math.round(p.speed * 10));
+    out.accuracy.push(p.accuracy);
+    out.activity += p.activity[0];
+    t = pt;
+    lat = plat;
+    lng = plng;
+  }
+  return out;
+}
+
 function write(file, points) {
   const path = join(ROOT, 'assets', 'test', file);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, '[\n' + points.map((p) => JSON.stringify(p)).join(',\n') + '\n]\n');
+  writeFileSync(path, JSON.stringify(pack(points)) + '\n');
   const byAct = points.reduce((a, p) => ((a[p.activity] = (a[p.activity] || 0) + 1), a), {});
   console.log(`${file}: ${points.length} 点`, byAct, `${points[0].t} 〜 ${points[points.length - 1].t}`);
 }
