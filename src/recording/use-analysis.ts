@@ -2,10 +2,12 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import {
-  analyze,
+  analyzeBase,
   ownChargeCost,
+  withEv,
   type Analysis,
   type Answers,
+  type BaseAnalysis,
   type OwnChargeCost,
 } from '@/analysis/analyze';
 import type { EvInput } from '@/analysis/ev';
@@ -30,8 +32,10 @@ export type AnalysisResult = {
  */
 const POINTS_INTERVAL_MS: Record<RecordingMode, number> = { device: 60_000, test: 1_000 };
 
-// いくつもの画面で使うので、同じ条件なら計算をくり返さない
-let cache: { key: unknown[]; points: unknown[]; at: number; value: AnalysisResult | null } | null = null;
+// いくつもの画面で使うので、同じ条件なら計算をくり返さない。
+// 重い部分（運転・止まった場所）と、設定で変わる軽い部分（EVの計算）を分けて覚える
+let cache: { key: unknown[]; points: unknown[]; at: number; base: BaseAnalysis | null } | null = null;
+let evCache: { base: BaseAnalysis | null; settings: UserSettings; value: AnalysisResult | null } | null = null;
 const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /* 間隔のせいで後回しにした計算を、時間がたってから画面に知らせてやり直させる */
@@ -78,28 +82,49 @@ function computeAnalysis(
   /** 数えた日の 0:00 をつないだ文字列（変わったときだけ計算し直すため） */
   counted: string,
 ): AnalysisResult | null {
-  const key = [mode, settings, answers, startedAt, ready, days, counted];
+  const base = computeBase(mode, pointCount, answers, startedAt, lastPoint, ready, days, counted);
+  // 車種・料金などの設定を変えたときは、EVの計算だけをやり直す（運転の判定はやり直さない）
+  if (evCache && evCache.base === base && evCache.settings === settings) return evCache.value;
+  let value: AnalysisResult | null = null;
+  if (base) {
+    const evInput = toEvInput(settings);
+    const analysis: Analysis = withEv(base, evInput);
+    value = { analysis, evInput, own: ownChargeCost(analysis, evInput) };
+  }
+  evCache = { base, settings, value };
+  return value;
+}
+
+function computeBase(
+  mode: RecordingMode,
+  pointCount: number,
+  answers: Answers,
+  startedAt: number | null,
+  lastPoint: LocationPoint | null,
+  ready: boolean,
+  days: number,
+  counted: string,
+): BaseAnalysis | null {
+  const key = [mode, answers, startedAt, ready, days, counted];
   const points = [pointCount, lastPoint];
   if (cache && same(cache.key, key)) {
-    if (same(cache.points, points)) return cache.value;
+    if (same(cache.points, points)) return cache.base;
     // 点だけが増えたとき：アプリが裏にある間はしない。前にあっても、前の計算から間隔があくまで待つ
-    if (AppState.currentState !== 'active' && AppState.currentState !== 'unknown') return cache.value;
+    if (AppState.currentState !== 'active' && AppState.currentState !== 'unknown') return cache.base;
     const wait = POINTS_INTERVAL_MS[mode] - (Date.now() - cache.at);
     if (wait > 0) {
       wakeLater(wait);
-      return cache.value;
+      return cache.base;
     }
   }
 
-  let value: AnalysisResult | null = null;
+  let base: BaseAnalysis | null = null;
   if (ready && startedAt != null) {
     const pts = getRecordingEngine().getPoints();
-    const evInput = toEvInput(settings);
     const until = lastPoint ? Date.parse(lastPoint.t) : startedAt;
     const countedDays = counted ? counted.split(',').map(Number) : [];
-    const analysis = analyze(pts, { startedAt, days, until, evInput, answers, countedDays });
-    value = { analysis, evInput, own: ownChargeCost(analysis, evInput) };
+    base = analyzeBase(pts, { startedAt, days, until, answers, countedDays });
   }
-  cache = { key, points, at: Date.now(), value };
-  return value;
+  cache = { key, points, at: Date.now(), base };
+  return base;
 }

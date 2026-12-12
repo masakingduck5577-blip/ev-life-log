@@ -61,20 +61,35 @@ export type Analysis = {
   period: { start: number; days: number; until: number; countedDays: number };
 };
 
-export function analyze(
-  points: LocationPoint[],
-  options: {
-    startedAt: number;
-    /** 始めた日からの暦の日数 */
-    days: number;
-    until: number;
-    evInput: EvInput;
-    answers: Answers;
-    /** 数える日の 0:00（記録が動いていた日）。省くと全部の日を数える */
-    countedDays?: number[];
-  },
-): Analysis {
-  const { startedAt, days, until, evInput, answers } = options;
+export type AnalyzeOptions = {
+  startedAt: number;
+  /** 始めた日からの暦の日数 */
+  days: number;
+  until: number;
+  evInput: EvInput;
+  answers: Answers;
+  /** 数える日の 0:00（記録が動いていた日）。省くと全部の日を数える */
+  countedDays?: number[];
+};
+
+/** EVの計算より前の部分（運転・止まった場所・1日ごと）。車種や料金の設定には左右されない */
+export type BaseAnalysis = Omit<Analysis, 'ev'>;
+
+export function analyze(points: LocationPoint[], options: AnalyzeOptions): Analysis {
+  return withEv(analyzeBase(points, options), options.evInput);
+}
+
+/**
+ * EVの計算だけをする（軽い）。車種・料金などの設定を変えたときは、analyzeBase をやり直さずにこれだけ呼ぶ。
+ */
+export function withEv(base: BaseAnalysis, evInput: EvInput): Analysis {
+  const { start, days, until, countedDays } = base.period;
+  return { ...base, ev: calcEv(evInput, base.trips, base.stops, start, days, until, countedDays) };
+}
+
+/** 位置の点の列 → 運転・止まった場所・1日ごとのまとめ（重い。設定には左右されない） */
+export function analyzeBase(points: LocationPoint[], options: Omit<AnalyzeOptions, 'evInput'>): BaseAnalysis {
+  const { startedAt, days, until, answers } = options;
   const periodStart = jstMidnight(startedAt);
   const homeCandidates = estimateHomeCandidates(points);
   const first = homeCandidates[0];
@@ -116,7 +131,6 @@ export function analyze(
     needsAnswer: trips.filter((t) => t.needsAnswer),
     chargerStops,
     spots: spotsNearRoute(carTrips),
-    ev: calcEv(evInput, trips, stops, periodStart, days, until, countedDays),
     period: { start: periodStart, days, until, countedDays },
   };
 }
