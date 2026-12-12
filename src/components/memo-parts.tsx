@@ -8,7 +8,7 @@ import Svg, { Circle, G, Line, Path, Polyline, Rect, Text as SvgText } from 'rea
 
 import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
 import { formatKm } from '@/analysis/ev';
-import { formatNumber, formatShortDate, formatYen, roundYen } from '@/lib/format';
+import { formatAboutYen, formatNumber, formatShortDate, formatYen, roundYen } from '@/lib/format';
 import { ASKS, type MemoData, type MemoState } from '@/lib/memo-data';
 
 import { ThemedText } from './themed-text';
@@ -307,7 +307,7 @@ export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
             </ThemedText>
           </View>
           <ThemedText type="note" color="sub" style={small}>
-            1kmあたり {m.own.perKmYen.toFixed(1)}円・1年にすると 約{Math.round((m.own.totalYen * 365) / Math.max(1, m.days) / 1000) / 10}万円（目安）
+            1kmあたり {m.own.perKmYen.toFixed(1)}円・1年にすると 約{formatAboutYen((m.own.totalYen * 365) / Math.max(1, m.days))}（目安）
           </ThemedText>
         </View>
       </MemoCard>
@@ -325,7 +325,6 @@ export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
     );
   }
   const max = Math.max(m.cost.gas, m.cost.ev, 1);
-  const year = Math.round(Math.abs(m.cost.yearDiff) / 1000) / 10;
   return (
     <MemoCard a4={a4} style={a4 ? styles.fillA4 : undefined}>
       <View style={styles.center} accessible accessibilityLabel={`燃料代の差（${m.days}日間）${formatYen(Math.abs(m.cost.diff))}${m.cost.diff >= 0 ? '安い' : '高い'}`}>
@@ -344,7 +343,7 @@ export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
         <CompareBar title={m.evName.split('（')[0]} sub="電気" yen={m.cost.ev} share={m.cost.ev / max} color={Colors.navy} a4={a4} />
       </View>
       <ThemedText type="note" color="sub" style={[{ textAlign: 'center' }, small]}>
-        1年にすると 約{year}万円 の差（目安）
+        1年にすると 約{formatAboutYen(m.cost.yearDiff)} の差（目安）
       </ThemedText>
       {m.cost.shortKm > 0 ? (
         <ThemedText type="note" color="sub" style={[{ textAlign: 'center' }, small]}>
@@ -628,8 +627,8 @@ const styles = themed(() =>
       gap: Spacing.two,
     },
     ask: {
-      width: '48%',
-      flexGrow: 1,
+      // 画面では1列に並べる（2列だと「レンタカ／ー」のように言葉の途中で行が変わる）。A4 は askA4 で2列
+      width: '100%',
       minHeight: MinTouch,
       flexDirection: 'row',
       alignItems: 'center',

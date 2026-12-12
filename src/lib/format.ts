@@ -48,6 +48,17 @@ export function formatYen(n: number): string {
   return `${v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('ja-JP')}円`;
 }
 
+/**
+ * 「約○円」の○の部分（目安の金額）。1万円以上は「2.5万円」、1万円より少なければ「400円」のように円で出す
+ * （少ないときに「0万円」にならないように）。千円以上は100円単位、千円より少なければ10円単位に丸める
+ */
+export function formatAboutYen(n: number): string {
+  const a = Math.abs(n);
+  if (a >= 10000) return formatMan(a);
+  const step = a >= 1000 ? 100 : 10;
+  return `${(Math.round(a / step) * step).toLocaleString('ja-JP')}円`;
+}
+
 /** 1.2万円 */
 export function formatMan(n: number): string {
   return `${(n / 10000).toFixed(1).replace(/\.0$/, '')}万円`;
