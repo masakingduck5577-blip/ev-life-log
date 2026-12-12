@@ -42,12 +42,20 @@ const FILTERS: { value: Filter; label: string }[] = [
 ];
 
 /**
- * 縮尺の決まり（Leaflet のズーム。13で駅のまわりくらい）：これより広いと、通った道の近くの充電スポットだけ出す。
- * 広い範囲にたくさんの印を出すと地図が重くなるため
+ * 縮尺の決まり（Leaflet のズーム。13で駅のまわり、10で市のまわり、9で県全体くらい）：
+ * これより広いと、通った道の近くの充電スポットだけ出す。全国のような広い範囲にたくさんの印を出すと地図が重くなるため
  */
-const ZOOM_ALL = 13;
-/** 一度に出す印の上限（多すぎると地図が重くなる） */
-const MAX_PINS = 200;
+const ZOOM_ALL = 9;
+/** 一度に出す印の上限（多すぎると地図が重くなる）。多いときは地図の真ん中に近い順に出す */
+const MAX_PINS = 300;
+
+/** 地図の真ん中からの近さ（並べ替えに使うだけなので、緯度・経度の差で大まかに測る） */
+const nearCenter = (v: MapView) => {
+  const lat = (v.south + v.north) / 2;
+  const lng = (v.west + v.east) / 2;
+  const k = Math.cos((lat * Math.PI) / 180);
+  return (p: { lat: number; lng: number }) => (p.lat - lat) ** 2 + ((p.lng - lng) * k) ** 2;
+};
 
 /** 会社の絞り込み（施設名から決める。src/data/chargers.ts の CHARGER_BRANDS） */
 type BrandFilter = 'all' | ChargerBrand;
@@ -135,9 +143,12 @@ export default function MapScreen() {
         : chargersInBox(view)
             .filter((c) => match(c, filter) && matchBrand(c, brand) && !nearIds.has(c.id))
             .map((c) => ({ id: c.id, lat: c.lat, lng: c.lng, kind: isHondaCharge(c) ? 'honda' : c.type }));
+    // 多いときは、地図の真ん中に近いものから出す
+    const d = nearCenter(view);
+    const picked = list.length > MAX_PINS ? [...list].sort((a, b) => d(a) - d(b)).slice(0, MAX_PINS) : list;
     const pins: MapMarker[] = [
       ...nearPins,
-      ...list.slice(0, MAX_PINS).map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, kind: p.kind, title: KIND_TITLE[p.kind] })),
+      ...picked.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, kind: p.kind, title: KIND_TITLE[p.kind] })),
     ];
     return { pins, state: 'all' as const, total: list.length };
   }, [view, filter, brand, nearIds, nearPins, dayKey]);
@@ -180,11 +191,11 @@ export default function MapScreen() {
     shown.state === 'day'
       ? 'この日に車で通った道と、その近く（500m以内）の充電スポットです。印を押すと、地図の下に詳しく出ます。'
       : shown.state === 'far'
-      ? '広い範囲なので、通った道の近くの充電スポットだけ出しています。拡大すると、ほかも出ます。'
+      ? 'とても広い範囲なので、通った道の近くの充電スポットだけ出しています。県くらいまで拡大すると、ほかも出ます。'
       : shown.state === 'nodata'
           ? `この範囲の充電スポットは、まだ載っていません（今は${COVERED}）。`
           : shown.total > MAX_PINS
-            ? `多いので${MAX_PINS}か所まで出しています。拡大するとすべて出ます。`
+            ? `多いので、地図の真ん中に近い${MAX_PINS}か所まで出しています（この範囲に${shown.total}か所）。拡大するとすべて出ます。`
             : '印を押すと、地図の下に詳しく出ます。';
 
   return (
