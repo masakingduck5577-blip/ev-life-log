@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { Colors, IS_TEST_PALETTE } from '@/constants/theme';
+import { Colors, isTestPalette, themed } from '@/constants/theme';
 import { getStore } from '@/storage/store';
 
 import { ThemedText } from './themed-text';
@@ -14,8 +14,10 @@ const GROW_MS = 600;
 /** まだの部分 */
 const EMPTY = '#E7EDF6';
 /** 伸びた部分の色：始まり（上）は薄い紺、進むほど紺（テストデータのときは赤ピンク） */
-const FROM = IS_TEST_PALETTE ? [0xe9, 0xb3, 0xd2] : [0x9e, 0xb6, 0xdc];
-const TO = IS_TEST_PALETTE ? [0x8a, 0x0f, 0x5c] : [0x0a, 0x25, 0x40];
+const BASE_FROM = [0x9e, 0xb6, 0xdc];
+const BASE_TO = [0x0a, 0x25, 0x40];
+const TEST_FROM = [0xe9, 0xb3, 0xd2];
+const TEST_TO = [0x8a, 0x0f, 0x5c];
 /** 円に沿ったグラデーションの代わりに並べる短い円弧の数（1周分） */
 const STEPS = 72;
 
@@ -88,6 +90,8 @@ function arcPath(c: number, r: number, a0: number, a1: number): string {
 
 /** 1周のうちの位置 u（0〜1）の色。伸びても色の並びは変わらない */
 function colorAt(u: number): string {
+  const FROM = isTestPalette() ? TEST_FROM : BASE_FROM;
+  const TO = isTestPalette() ? TEST_TO : BASE_TO;
   const ch = FROM.map((f, i) => Math.round(f + (TO[i] - f) * Math.max(0, Math.min(1, u))));
   return `rgb(${ch.join(',')})`;
 }
@@ -135,20 +139,22 @@ function useGrowingFill(days: number, seenKey: string): number {
   return fill ?? 0;
 }
 
-const styles = StyleSheet.create({
-  center: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  num: {
-    fontSize: 44,
-    lineHeight: 50,
-    fontWeight: 800,
-    color: Colors.navy,
-  },
-  unit: {
-    color: Colors.navy,
-    fontWeight: 700,
-    marginTop: -2,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    center: {
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    num: {
+      fontSize: 44,
+      lineHeight: 50,
+      fontWeight: 800,
+      color: Colors.navy,
+    },
+    unit: {
+      color: Colors.navy,
+      fontWeight: 700,
+      marginTop: -2,
+    },
+  }),
+);

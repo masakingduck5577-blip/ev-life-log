@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
+import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
 
 import { Icon } from './icon';
 import { ThemedText } from './themed-text';
@@ -46,32 +46,34 @@ export function Segmented<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  column: {
-    gap: Spacing.two,
-  },
-  itemVertical: {
-    flex: 0,
-  },
-  item: {
-    flex: 1,
-    minHeight: Math.max(MinTouch, 52),
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.two,
-    borderRadius: Radius.sm,
-    borderWidth: 1.5,
-    borderColor: Colors.line,
-    backgroundColor: Colors.panel,
-  },
-  on: {
-    backgroundColor: Colors.ev,
-    borderColor: Colors.ev,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    row: {
+      flexDirection: 'row',
+      gap: Spacing.two,
+    },
+    column: {
+      gap: Spacing.two,
+    },
+    itemVertical: {
+      flex: 0,
+    },
+    item: {
+      flex: 1,
+      minHeight: Math.max(MinTouch, 52),
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing.one,
+      paddingHorizontal: Spacing.two,
+      borderRadius: Radius.sm,
+      borderWidth: 1.5,
+      borderColor: Colors.line,
+      backgroundColor: Colors.panel,
+    },
+    on: {
+      backgroundColor: Colors.ev,
+      borderColor: Colors.ev,
+    },
+  }),
+);

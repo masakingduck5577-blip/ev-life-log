@@ -10,11 +10,11 @@ import { LinkRow } from '@/components/link-row';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { TrialForm } from '@/components/trial-form';
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Colors, Radius, Spacing, themed } from '@/constants/theme';
 import { MODEL, PARAMS } from '@/data/simulator';
 import { formatDate, formatShortDate, formatYen, roundYen } from '@/lib/format';
 import { useRecording, useRecordingActions } from '@/recording/recording-context';
-import { usingTrial, type UserSettings } from '@/recording/settings';
+import { ELEC_PLAN_NAME, ELEC_PLAN_ORDER, usingTrial, type UserSettings } from '@/recording/settings';
 import { useAnalysis } from '@/recording/use-analysis';
 
 /** 数字の出どころ（色だけでなく文字で示す） */
@@ -166,7 +166,7 @@ export default function CalcScreen() {
     ...(mainMonth != null ? [{ value: fx(fMain / p.evA, 2), tag: tags.season(mainMonth), what: `${mainMonth}月の季節の係数` }] : []),
   ];
 
-  const plans = (['night', 'standard', 'high'] as const).map((k) => `${MODEL.elec.plans[k].label} ${MODEL.elec.plans[k].price}円（${MODEL.elec.plans[k].note}）`);
+  const plans = ELEC_PLAN_ORDER.map((k) => `${ELEC_PLAN_NAME[k]} ${MODEL.elec.plans[k].price}円（${MODEL.elec.plans[k].label}。${MODEL.elec.plans[k].note}）`);
   const views: Record<PartKey, React.ReactNode> = {
     gas: <Part title="ガソリン代" lines={[gasFormula]} terms={gasTerms} />,
     kwh: (
@@ -342,87 +342,89 @@ function Part({ title, lines, terms, note }: { title: string; lines: string[]; t
   );
 }
 
-const styles = StyleSheet.create({
-  parts: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
-  partBtn: {
-    flexGrow: 1,
-    flexBasis: 100,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.two,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    backgroundColor: Colors.panel,
-  },
-  partOn: {
-    backgroundColor: Colors.ev,
-    borderColor: Colors.ev,
-  },
-  legend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.one,
-  },
-  chip: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 2,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: Colors.navy,
-    backgroundColor: Colors.panel,
-  },
-  chipInput: {
-    backgroundColor: Colors.navy,
-  },
-  chipTrial: {
-    backgroundColor: Colors.evTint,
-    borderStyle: 'dashed',
-  },
-  part: {
-    gap: Spacing.two,
-    paddingTop: Spacing.three,
-    borderTopWidth: 1,
-    borderColor: Colors.line,
-  },
-  formula: {
-    backgroundColor: Colors.evTint,
-    borderRadius: Radius.sm,
-    padding: Spacing.three,
-    gap: Spacing.one,
-  },
-  term: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.two,
-    paddingVertical: Spacing.one,
-  },
-  termValue: {
-    minWidth: 88,
-  },
-  termBody: {
-    flex: 1,
-    gap: Spacing.half,
-  },
-  season: {
-    borderWidth: 1,
-    borderColor: Colors.line,
-    borderRadius: Radius.md,
-    padding: Spacing.three,
-    gap: Spacing.one,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    minHeight: 44,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    parts: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: Spacing.two,
+    },
+    partBtn: {
+      flexGrow: 1,
+      flexBasis: 100,
+      minHeight: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: Spacing.two,
+      borderRadius: Radius.sm,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      backgroundColor: Colors.panel,
+    },
+    partOn: {
+      backgroundColor: Colors.ev,
+      borderColor: Colors.ev,
+    },
+    legend: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: Spacing.one,
+    },
+    chip: {
+      alignSelf: 'flex-start',
+      paddingHorizontal: Spacing.two,
+      paddingVertical: 2,
+      borderRadius: Radius.sm,
+      borderWidth: 1,
+      borderColor: Colors.navy,
+      backgroundColor: Colors.panel,
+    },
+    chipInput: {
+      backgroundColor: Colors.navy,
+    },
+    chipTrial: {
+      backgroundColor: Colors.evTint,
+      borderStyle: 'dashed',
+    },
+    part: {
+      gap: Spacing.two,
+      paddingTop: Spacing.three,
+      borderTopWidth: 1,
+      borderColor: Colors.line,
+    },
+    formula: {
+      backgroundColor: Colors.evTint,
+      borderRadius: Radius.sm,
+      padding: Spacing.three,
+      gap: Spacing.one,
+    },
+    term: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: Spacing.two,
+      paddingVertical: Spacing.one,
+    },
+    termValue: {
+      minWidth: 88,
+    },
+    termBody: {
+      flex: 1,
+      gap: Spacing.half,
+    },
+    season: {
+      borderWidth: 1,
+      borderColor: Colors.line,
+      borderRadius: Radius.md,
+      padding: Spacing.three,
+      gap: Spacing.one,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      minHeight: 44,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+  }),
+);

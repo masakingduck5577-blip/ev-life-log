@@ -11,7 +11,7 @@ import type { MapMarker, MapView } from '@/components/route-map.types';
 import { Screen, Section } from '@/components/screen';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
+import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
 import { GEO_ATTRIBUTION } from '@/analysis/rail';
 import {
   CHARGER_ATTRIBUTION,
@@ -389,95 +389,97 @@ function ChargerPanel({ c, near, onClose }: { c: ChargerDetail; near: boolean; o
   );
 }
 
-const styles = StyleSheet.create({
-  filters: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.one,
-  },
-  chip: {
-    minHeight: MinTouch,
-    paddingHorizontal: Spacing.three,
-    justifyContent: 'center',
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    backgroundColor: Colors.panel,
-  },
-  chipOn: {
-    backgroundColor: Colors.ev,
-    borderColor: Colors.ev,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    minHeight: MinTouch,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-  },
-  panel: {
-    gap: Spacing.one,
-    padding: Spacing.three,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    backgroundColor: Colors.panel,
-  },
-  panelHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  close: {
-    minHeight: MinTouch,
-    minWidth: MinTouch,
-    paddingHorizontal: Spacing.two,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  kv: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  k: {
-    width: 84,
-  },
-  navRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-    marginTop: Spacing.one,
-  },
-  navBtn: {
-    minHeight: MinTouch,
-    paddingHorizontal: Spacing.three,
-    justifyContent: 'center',
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.ev,
-  },
-  navText: {
-    fontWeight: 700,
-    color: Colors.onEv,
-  },
-  nearRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingVertical: Spacing.two,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-  },
-  nearMain: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    flexGrow: 1,
-    flexBasis: 200,
-    minHeight: MinTouch,
-  },
-  nearDist: {
-    minWidth: 64,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    filters: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: Spacing.one,
+    },
+    chip: {
+      minHeight: MinTouch,
+      paddingHorizontal: Spacing.three,
+      justifyContent: 'center',
+      borderRadius: Radius.sm,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      backgroundColor: Colors.panel,
+    },
+    chipOn: {
+      backgroundColor: Colors.ev,
+      borderColor: Colors.ev,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      minHeight: MinTouch,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    panel: {
+      gap: Spacing.one,
+      padding: Spacing.three,
+      borderRadius: Radius.md,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      backgroundColor: Colors.panel,
+    },
+    panelHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+    },
+    close: {
+      minHeight: MinTouch,
+      minWidth: MinTouch,
+      paddingHorizontal: Spacing.two,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    kv: {
+      flexDirection: 'row',
+      gap: Spacing.two,
+    },
+    k: {
+      width: 84,
+    },
+    navRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: Spacing.two,
+      marginTop: Spacing.one,
+    },
+    navBtn: {
+      minHeight: MinTouch,
+      paddingHorizontal: Spacing.three,
+      justifyContent: 'center',
+      borderRadius: Radius.sm,
+      backgroundColor: Colors.ev,
+    },
+    navText: {
+      fontWeight: 700,
+      color: Colors.onEv,
+    },
+    nearRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: Spacing.two,
+      paddingVertical: Spacing.two,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    nearMain: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      flexGrow: 1,
+      flexBasis: 200,
+      minHeight: MinTouch,
+    },
+    nearDist: {
+      minWidth: 64,
+    },
+  }),
+);

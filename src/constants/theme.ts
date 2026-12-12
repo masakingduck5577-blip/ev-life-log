@@ -8,8 +8,6 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
-import { TEST_PALETTE } from './test-palette';
-
 const BASE = {
   bg: '#F2F5F9', // 背景
   panel: '#FFFFFF', // パネル
@@ -31,6 +29,7 @@ const BASE = {
   ok: '#13804B',
   okTint: '#E5F5EC',
   hondaCharge: '#CC0000', // Honda Charge の「H」の印だけ
+  stopped: '#B3261E', // 記録を止めているときの「記録停止中」だけ（白い背景とのコントラスト 6:1 以上）
 };
 
 /**
@@ -45,8 +44,45 @@ const TEST: Partial<typeof BASE> = {
   evLight: '#E9B3D2',
 };
 
-export const IS_TEST_PALETTE = TEST_PALETTE;
-export const Colors: typeof BASE = TEST_PALETTE ? { ...BASE, ...TEST } : BASE;
+/**
+ * 今、テストデータの色（赤ピンク）にするか。
+ * 「お試しで見る」から記録の画面に進んだあとだけ true（はじめの画面・本当の記録は紺）。
+ * src/app/_layout.tsx が記録の状態から決める。画面は描くときにこの値で色を選ぶ。
+ */
+let testPalette = false;
+
+export function setTestPalette(on: boolean) {
+  testPalette = on;
+}
+
+export function isTestPalette() {
+  return testPalette;
+}
+
+/** 色。アクセントの色（紺・赤ピンク）は、読むたびに今の表示に合わせて選ぶ */
+export const Colors = { ...BASE } as typeof BASE;
+for (const key of Object.keys(TEST) as (keyof typeof BASE)[]) {
+  Object.defineProperty(Colors, key, {
+    enumerable: true,
+    get: () => (testPalette ? (TEST[key] ?? BASE[key]) : BASE[key]),
+  });
+}
+
+/**
+ * 色によって変わるもの（StyleSheet・地図の印など）を、紺と赤ピンクの2通り作っておき、今の表示に合うほうを返す。
+ * StyleSheet は作ったときの色で固まるので、アクセントの色を使うものはこれで包む。
+ */
+export function themed<T extends object>(make: () => T): T {
+  const cache: { base?: T; test?: T } = {};
+  const current = (): T => {
+    const k = testPalette ? 'test' : 'base';
+    return (cache[k] ??= make());
+  };
+  return new Proxy({} as T, {
+    get: (_, prop) => Reflect.get(current(), prop),
+    has: (_, prop) => Reflect.has(current(), prop),
+  });
+}
 
 export type ColorName = keyof typeof Colors;
 

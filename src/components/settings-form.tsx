@@ -3,8 +3,8 @@ import { StyleSheet, TextInput, View } from 'react-native';
 
 import type { HomeEnv } from '@/analysis/ev';
 import { EVS, GASES, MODEL, PARAMS } from '@/data/simulator';
-import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
-import { usingTrial, type CarType, type ElecPlan, type UserSettings } from '@/recording/settings';
+import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
+import { ELEC_PLAN_NAME, ELEC_PLAN_ORDER, usingTrial, type CarType, type ElecPlan, type UserSettings } from '@/recording/settings';
 
 import { Choice } from './button';
 import { Icon } from './icon';
@@ -18,9 +18,9 @@ const HOME_ENV: { value: HomeEnv; title: string; short: string }[] = [
 ];
 
 const PLANS: { value: ElecPlan; title: string; note: string }[] = [
-  ...(['night', 'standard', 'high'] as const).map((k) => ({
+  ...ELEC_PLAN_ORDER.map((k) => ({
     value: k,
-    title: `${MODEL.elec.plans[k].label}（${MODEL.elec.plans[k].price}円/kWh）`,
+    title: `${ELEC_PLAN_NAME[k]}（${MODEL.elec.plans[k].price}円/kWh）`,
     note: MODEL.elec.plans[k].note,
   })),
   { value: 'custom', title: '自分で入力', note: '調整額・再エネ賦課金を含めた最終の単価' },
@@ -244,34 +244,36 @@ export function NumberField({
   );
 }
 
-const styles = StyleSheet.create({
-  form: {
-    gap: Spacing.four,
-  },
-  group: {
-    gap: Spacing.two,
-  },
-  field: {
-    gap: Spacing.one,
-  },
-  uses: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.one,
-    paddingTop: Spacing.one,
-  },
-  usesText: {
-    flex: 1,
-    color: Colors.navy,
-  },
-  input: {
-    minHeight: Math.max(MinTouch, 48),
-    borderWidth: 1,
-    borderColor: Colors.line,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Spacing.three,
-    fontSize: 16,
-    color: Colors.ink,
-    backgroundColor: Colors.panel,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    form: {
+      gap: Spacing.four,
+    },
+    group: {
+      gap: Spacing.two,
+    },
+    field: {
+      gap: Spacing.one,
+    },
+    uses: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: Spacing.one,
+      paddingTop: Spacing.one,
+    },
+    usesText: {
+      flex: 1,
+      color: Colors.navy,
+    },
+    input: {
+      minHeight: Math.max(MinTouch, 48),
+      borderWidth: 1,
+      borderColor: Colors.line,
+      borderRadius: Radius.sm,
+      paddingHorizontal: Spacing.three,
+      fontSize: 16,
+      color: Colors.ink,
+      backgroundColor: Colors.panel,
+    },
+  }),
+);

@@ -1,11 +1,9 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { seasonCompare } from '@/analysis/analyze';
 import { formatTimes, TANK_L } from '@/analysis/ev';
 import { Section } from '@/components/screen';
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Colors, Radius, Spacing, themed } from '@/constants/theme';
 import { co2Reduction } from '@/data/co2';
 import { EVS } from '@/data/simulator';
 import { formatNumber, formatShortDate, formatYen, jstMidnight, roundYen } from '@/lib/format';
@@ -15,7 +13,6 @@ import type { AnalysisResult } from '@/recording/use-analysis';
 
 import { Icon } from './icon';
 import { LinkRow } from './link-row';
-import { Segmented } from './segmented';
 import { Select } from './select';
 import { SocChart } from './soc-chart';
 import { ThemedText } from './themed-text';
@@ -24,8 +21,6 @@ import { ThemedText } from './themed-text';
  * 結果（記録タブにそのまま並べる）。記録した日数は何日でもよい。
  * 結果のカード（EVだったら）・あなたの充電代・電池の残り・CO2・ほかの結果への入口
  */
-
-type SeasonKey = 'actual' | `${number}`;
 
 type IconName = { sf: Parameters<typeof Icon>[0]['sf']; md: Parameters<typeof Icon>[0]['md'] };
 
@@ -78,11 +73,7 @@ function EvHeader({ result, own }: { result: AnalysisResult; own?: boolean }) {
  */
 export function EvResultCard({ result }: { result: AnalysisResult }) {
   const actions = useRecordingActions();
-  // 季節を選ぶと、同じ走り方を代表月（春5月・夏8月・冬1月）の係数で計算し直した結果を出す
-  const [season, setSeason] = useState<SeasonKey>('actual');
-  const seasons = useMemo(() => seasonCompare(result.analysis, result.evInput), [result]);
-  const picked = season === 'actual' ? null : seasons.find((s) => String(s.month) === season);
-  const ev = picked?.ev ?? result.analysis.ev;
+  const ev = result.analysis.ev;
   const homeCharge = result.evInput.homeEnv !== 'none';
   // 差は、画面に出す2つの金額（10円単位）から出す（見かけの10円のずれを出さない）
   const diff = roundYen(ev.cost.gas) - roundYen(ev.cost.ev);
@@ -100,17 +91,6 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
         valueSuffix="だったら"
         onChange={(evKey) => void actions.updateSettings({ evKey })}
       />
-      <Segmented<SeasonKey>
-        label="季節"
-        options={[{ value: 'actual', title: '記録' }, ...seasons.map((s) => ({ value: String(s.month) as SeasonKey, title: s.label.replace(/（(\d+)月）/, '$1月') }))]}
-        value={season}
-        onChange={setSeason}
-      />
-      {picked ? (
-        <ThemedText type="note" color="sub">
-          同じ走り方で、全部の運転を{picked.month}月の電費で計算し直しました（ガソリンの燃費は同じ）。
-        </ThemedText>
-      ) : null}
       <View style={styles.verdictBox}>
         <Icon sf={ok ? 'checkmark' : 'exclamationmark.circle'} md={ok ? 'check' : 'error'} size={22} color={Colors.navy} />
         <ThemedText type="bold" style={styles.verdictText}>
@@ -332,131 +312,133 @@ export function MoreResultsSection({ result, ownEv }: { result: AnalysisResult; 
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    minHeight: 48,
-    paddingVertical: Spacing.two,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-  },
-  rowLabel: {
-    flex: 1,
-  },
-  rowValue: {
-    alignItems: 'flex-end',
-  },
-  rowValueText: {
-    textAlign: 'right',
-  },
-  card: {
-    backgroundColor: Colors.panel,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    borderRadius: Radius.md,
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  verdictBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.two,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.evTint,
-  },
-  verdictText: {
-    color: Colors.navy,
-    flexShrink: 1,
-    textAlign: 'center',
-  },
-  diff: {
-    alignItems: 'center',
-  },
-  diffRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: Spacing.one,
-  },
-  diffNum: {
-    fontSize: 40,
-    lineHeight: 48,
-    fontWeight: 800,
-    color: Colors.navy,
-  },
-  compare: {
-    backgroundColor: '#F4F7FC',
-    borderRadius: Radius.sm,
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  compareDivider: {
-    height: 1,
-    borderTopWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: Colors.line,
-  },
-  compareHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  compareName: {
-    width: 72,
-  },
-  barTrack: {
-    flex: 1,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#E7EDF6',
-    overflow: 'hidden',
-  },
-  bar: {
-    height: 10,
-    borderRadius: 5,
-  },
-  compareYen: {
-    minWidth: 72,
-    textAlign: 'right',
-  },
-  notes: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: Spacing.three,
-    rowGap: Spacing.one,
-    paddingLeft: 72 + Spacing.two,
-    flexShrink: 1,
-  },
-  note: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: Spacing.one,
-    flexShrink: 1,
-    maxWidth: '100%',
-  },
-  calcLinks: {},
-  smallLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-end',
-    gap: Spacing.half,
-    minHeight: 44,
-    paddingHorizontal: Spacing.one,
-  },
-  smallLinkText: {
-    color: Colors.navy,
-    fontWeight: 700,
-    textDecorationLine: 'underline',
-  },
-  evLine: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      minHeight: 48,
+      paddingVertical: Spacing.two,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    rowLabel: {
+      flex: 1,
+    },
+    rowValue: {
+      alignItems: 'flex-end',
+    },
+    rowValueText: {
+      textAlign: 'right',
+    },
+    card: {
+      backgroundColor: Colors.panel,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      borderRadius: Radius.md,
+      padding: Spacing.three,
+      gap: Spacing.three,
+    },
+    verdictBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing.two,
+      paddingVertical: Spacing.three,
+      paddingHorizontal: Spacing.three,
+      borderRadius: Radius.sm,
+      backgroundColor: Colors.evTint,
+    },
+    verdictText: {
+      color: Colors.navy,
+      flexShrink: 1,
+      textAlign: 'center',
+    },
+    diff: {
+      alignItems: 'center',
+    },
+    diffRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: Spacing.one,
+    },
+    diffNum: {
+      fontSize: 40,
+      lineHeight: 48,
+      fontWeight: 800,
+      color: Colors.navy,
+    },
+    compare: {
+      backgroundColor: '#F4F7FC',
+      borderRadius: Radius.sm,
+      padding: Spacing.three,
+      gap: Spacing.three,
+    },
+    compareDivider: {
+      height: 1,
+      borderTopWidth: 1,
+      borderStyle: 'dashed',
+      borderColor: Colors.line,
+    },
+    compareHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+    },
+    compareName: {
+      width: 72,
+    },
+    barTrack: {
+      flex: 1,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: '#E7EDF6',
+      overflow: 'hidden',
+    },
+    bar: {
+      height: 10,
+      borderRadius: 5,
+    },
+    compareYen: {
+      minWidth: 72,
+      textAlign: 'right',
+    },
+    notes: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      columnGap: Spacing.three,
+      rowGap: Spacing.one,
+      paddingLeft: 72 + Spacing.two,
+      flexShrink: 1,
+    },
+    note: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: Spacing.one,
+      flexShrink: 1,
+      maxWidth: '100%',
+    },
+    calcLinks: {},
+    smallLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-end',
+      gap: Spacing.half,
+      minHeight: 44,
+      paddingHorizontal: Spacing.one,
+    },
+    smallLinkText: {
+      color: Colors.navy,
+      fontWeight: 700,
+      textDecorationLine: 'underline',
+    },
+    evLine: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      justifyContent: 'space-between',
+      gap: Spacing.two,
+    },
+  }),
+);

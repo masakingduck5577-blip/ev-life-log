@@ -9,7 +9,7 @@ import { InfoBox } from '@/components/info-box';
 import { PermissionRows } from '@/components/permission-rows';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Colors, Radius, Spacing, themed } from '@/constants/theme';
 import { usePermissions } from '@/lib/use-permissions';
 import { useRecording } from '@/recording/recording-context';
 
@@ -112,30 +112,32 @@ export default function WelcomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  item: {
-    flexDirection: 'row',
-    gap: Spacing.three,
-    alignItems: 'center',
-  },
-  itemIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.evTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepNum: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    marginHorizontal: 4,
-    backgroundColor: Colors.ev,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  itemText: {
-    flex: 1,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    item: {
+      flexDirection: 'row',
+      gap: Spacing.three,
+      alignItems: 'center',
+    },
+    itemIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: Radius.sm,
+      backgroundColor: Colors.evTint,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepNum: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      marginHorizontal: 4,
+      backgroundColor: Colors.ev,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    itemText: {
+      flex: 1,
+    },
+  }),
+);

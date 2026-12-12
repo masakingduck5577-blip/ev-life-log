@@ -9,7 +9,7 @@ import { Icon } from '@/components/icon';
 import { InfoBox } from '@/components/info-box';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
+import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
 import { formatDate, formatKm, formatMan, formatYen } from '@/lib/format';
 import { buildShareText } from '@/lib/share-summary';
 import { useRecording } from '@/recording/recording-context';
@@ -207,60 +207,62 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
   );
 }
 
-const styles = StyleSheet.create({
-  sheet: {
-    backgroundColor: Colors.panel,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    borderRadius: Radius.md,
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  line: {
-    gap: Spacing.half,
-    paddingBottom: Spacing.two,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-  },
-  ask: {
-    minHeight: MinTouch,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    borderRadius: Radius.sm,
-  },
-  askOn: {
-    backgroundColor: Colors.evTint,
-  },
-  box: {
-    width: 22,
-    height: 22,
-    borderRadius: 4,
-    borderWidth: 2,
-    borderColor: Colors.sub,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  boxOn: {
-    backgroundColor: Colors.ev,
-    borderColor: Colors.ev,
-  },
-  preview: {
-    borderWidth: 1,
-    borderColor: Colors.line,
-    borderRadius: Radius.sm,
-    padding: Spacing.three,
-    backgroundColor: Colors.bg,
-  },
-  note: {
-    minHeight: 88,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    borderRadius: Radius.sm,
-    padding: Spacing.three,
-    fontSize: 16,
-    color: Colors.ink,
-    textAlignVertical: 'top',
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    sheet: {
+      backgroundColor: Colors.panel,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      borderRadius: Radius.md,
+      padding: Spacing.three,
+      gap: Spacing.two,
+    },
+    line: {
+      gap: Spacing.half,
+      paddingBottom: Spacing.two,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    ask: {
+      minHeight: MinTouch,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      paddingHorizontal: Spacing.two,
+      borderRadius: Radius.sm,
+    },
+    askOn: {
+      backgroundColor: Colors.evTint,
+    },
+    box: {
+      width: 22,
+      height: 22,
+      borderRadius: 4,
+      borderWidth: 2,
+      borderColor: Colors.sub,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    boxOn: {
+      backgroundColor: Colors.ev,
+      borderColor: Colors.ev,
+    },
+    preview: {
+      borderWidth: 1,
+      borderColor: Colors.line,
+      borderRadius: Radius.sm,
+      padding: Spacing.three,
+      backgroundColor: Colors.bg,
+    },
+    note: {
+      minHeight: 88,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      borderRadius: Radius.sm,
+      padding: Spacing.three,
+      fontSize: 16,
+      color: Colors.ink,
+      textAlignVertical: 'top',
+    },
+  }),
+);

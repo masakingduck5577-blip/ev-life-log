@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, MaxContentWidth, MinTouch, Radius, Spacing } from '@/constants/theme';
+import { Colors, MaxContentWidth, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
 
 import { Icon } from './icon';
 import { ThemedText } from './themed-text';
@@ -105,77 +105,79 @@ export function Select<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
-  trigger: {
-    minHeight: Math.max(MinTouch, 48),
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.panel,
-  },
-  triggerLarge: {
-    borderColor: Colors.ev,
-  },
-  triggerText: {
-    flex: 1,
-  },
-  pressed: {
-    opacity: 0.75,
-  },
-  thumb: {
-    width: 56,
-    height: 36,
-  },
-  thumbLarge: {
-    width: 80,
-    height: 50,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 38, 0.45)',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
-  sheet: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    maxHeight: '75%',
-    backgroundColor: Colors.panel,
-    borderTopLeftRadius: Radius.md,
-    borderTopRightRadius: Radius.md,
-    paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.three,
-  },
-  sheetHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: Spacing.two,
-  },
-  close: {
-    width: MinTouch,
-    height: MinTouch,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  group: {
-    marginTop: Spacing.three,
-    marginBottom: Spacing.one,
-  },
-  option: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-  },
-  optionSelected: {
-    backgroundColor: Colors.evTint,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    trigger: {
+      minHeight: Math.max(MinTouch, 48),
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      paddingHorizontal: Spacing.three,
+      paddingVertical: Spacing.two,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      borderRadius: Radius.sm,
+      backgroundColor: Colors.panel,
+    },
+    triggerLarge: {
+      borderColor: Colors.ev,
+    },
+    triggerText: {
+      flex: 1,
+    },
+    pressed: {
+      opacity: 0.75,
+    },
+    thumb: {
+      width: 56,
+      height: 36,
+    },
+    thumbLarge: {
+      width: 80,
+      height: 50,
+    },
+    backdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(15, 23, 38, 0.45)',
+      justifyContent: 'flex-end',
+      alignItems: 'center',
+    },
+    sheet: {
+      width: '100%',
+      maxWidth: MaxContentWidth,
+      maxHeight: '75%',
+      backgroundColor: Colors.panel,
+      borderTopLeftRadius: Radius.md,
+      borderTopRightRadius: Radius.md,
+      paddingHorizontal: Spacing.three,
+      paddingTop: Spacing.three,
+    },
+    sheetHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: Spacing.two,
+    },
+    close: {
+      width: MinTouch,
+      height: MinTouch,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    group: {
+      marginTop: Spacing.three,
+      marginBottom: Spacing.one,
+    },
+    option: {
+      minHeight: 52,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      paddingHorizontal: Spacing.two,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    optionSelected: {
+      backgroundColor: Colors.evTint,
+    },
+  }),
+);

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 
-import { Colors, MinTouch, Spacing } from '@/constants/theme';
+import { Colors, MinTouch, Spacing, themed } from '@/constants/theme';
 import { dateKey, formatShortDate } from '@/lib/format';
 
 import { Icon } from './icon';
@@ -138,89 +138,91 @@ export function BigNumber({ label, value, unit }: { label: string; value: string
   );
 }
 
-const styles = StyleSheet.create({
-  head: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingBottom: Spacing.one,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-    gap: 5,
-  },
-  row: {
-    minHeight: Math.max(MinTouch, ROW_H),
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingVertical: Spacing.two,
-  },
-  rowLine: {
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-  },
-  today: {
-    color: Colors.ev,
-    fontWeight: 700,
-  },
-  marks: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    marginTop: 2,
-  },
-  km: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 2,
-  },
-  kmNum: {
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: 800,
-    color: Colors.navy,
-  },
-  battery: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-  },
-  check: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: Colors.evTint,
-  },
-  checkMark: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: Colors.ev,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkMarkText: {
-    color: Colors.onEv,
-    fontSize: 12,
-    lineHeight: 15,
-    fontWeight: 800,
-  },
-  checkText: {
-    fontWeight: 700,
-    color: Colors.navy,
-  },
-  big: {
-    flex: 1,
-    alignItems: 'center',
-    gap: Spacing.half,
-  },
-  bigNum: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: 800,
-    color: Colors.navy,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    head: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      paddingBottom: Spacing.one,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+      gap: 5,
+    },
+    row: {
+      minHeight: Math.max(MinTouch, ROW_H),
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingVertical: Spacing.two,
+    },
+    rowLine: {
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    today: {
+      color: Colors.ev,
+      fontWeight: 700,
+    },
+    marks: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      marginTop: 2,
+    },
+    km: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: 2,
+    },
+    kmNum: {
+      fontSize: 22,
+      lineHeight: 28,
+      fontWeight: 800,
+      color: Colors.navy,
+    },
+    battery: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.one,
+    },
+    check: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 999,
+      backgroundColor: Colors.evTint,
+    },
+    checkMark: {
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      backgroundColor: Colors.ev,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkMarkText: {
+      color: Colors.onEv,
+      fontSize: 12,
+      lineHeight: 15,
+      fontWeight: 800,
+    },
+    checkText: {
+      fontWeight: 700,
+      color: Colors.navy,
+    },
+    big: {
+      flex: 1,
+      alignItems: 'center',
+      gap: Spacing.half,
+    },
+    bigNum: {
+      fontSize: 30,
+      lineHeight: 36,
+      fontWeight: 800,
+      color: Colors.navy,
+    },
+  }),
+);

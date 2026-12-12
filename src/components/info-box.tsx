@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Colors, Radius, Spacing, themed } from '@/constants/theme';
 
 import { Icon } from './icon';
 import { ThemedText } from './themed-text';
@@ -12,11 +12,11 @@ type InfoBoxProps = {
   children: ReactNode;
 };
 
-const TONES = {
+const TONES = themed(() => ({
   info: { bg: Colors.evTint, fg: Colors.navy, sf: 'info.circle', md: 'info' },
   warn: { bg: Colors.warnTint, fg: Colors.warn, sf: 'exclamationmark.triangle', md: 'warning' },
   ok: { bg: Colors.okTint, fg: Colors.ok, sf: 'checkmark.circle', md: 'check_circle' },
-} as const;
+}) as const);
 
 /** 説明の箱。種類はアイコンと見出しでも伝える（色だけにしない） */
 export function InfoBox({ tone = 'info', title, children }: InfoBoxProps) {

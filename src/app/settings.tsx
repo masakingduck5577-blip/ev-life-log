@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Alert, Platform, View } from 'react-native';
 
 import { Button, Choice } from '@/components/button';
 import { CityPicker } from '@/components/city-picker';
@@ -12,6 +12,42 @@ import { Spacing } from '@/constants/theme';
 import { usePermissions } from '@/lib/use-permissions';
 import type { CarType } from '@/recording/engine';
 import { useRecording, useRecordingActions } from '@/recording/recording-context';
+
+/**
+ * 記録を止める・再開する（スマホの記録だけ）。止める前に確認を出す。
+ * 止めても、それまでの記録は消さない。再開すると続きから記録する（止めていた日は日数に数えない）。
+ */
+function StopRecording() {
+  const { mode, startedAt, stoppedAt } = useRecording();
+  const actions = useRecordingActions();
+  const canStop = mode === 'device' && startedAt != null && stoppedAt == null;
+  const canResume = mode === 'device' && startedAt != null && stoppedAt != null;
+  const stop = () => actions.stopDeviceRecording();
+  const resume = () => actions.resumeDeviceRecording();
+  const ask = () => {
+    const title = '記録を止めますか？';
+    const message = 'これまでの記録は残ります。もう一度始めると、続きから記録します。';
+    if (Platform.OS === 'web') {
+      if (window.confirm(`${title}\n${message}`)) void stop();
+      return;
+    }
+    Alert.alert(title, message, [
+      { text: 'やめる', style: 'cancel' },
+      { text: '止める', style: 'destructive', onPress: () => void stop() },
+    ]);
+  };
+  if (canStop) return <Button label="記録を止める" variant="secondary" onPress={ask} />;
+  if (canResume)
+    return (
+      <View style={{ gap: Spacing.one }}>
+        <Button label="記録を再開する" onPress={() => void resume()} />
+        <ThemedText type="note" color="sub">
+          それまでの記録は残ります。止めていた日は日数に数えません。
+        </ThemedText>
+      </View>
+    );
+  return null;
+}
 
 const CAR_TYPES: { value: CarType; title: string }[] = [
   { value: 'gas', title: 'ガソリン車' },
@@ -30,6 +66,7 @@ export default function SettingsScreen() {
     <Screen title="設定" back>
       <Section title="位置情報とお知らせ" icon={{ sf: 'location', md: 'location_on' }}>
         <PermissionRows location={location} notification={notification} hideBody />
+        <StopRecording />
       </Section>
       <Section title="どの車で記録しますか" icon={{ sf: 'car', md: 'directions_car' }}>
         <View style={{ gap: Spacing.two }} role="radiogroup" aria-label="どの車で記録しますか">

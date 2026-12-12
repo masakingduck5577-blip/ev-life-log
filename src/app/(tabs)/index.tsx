@@ -114,9 +114,6 @@ export default function RecordScreen() {
 
       <Button label="設定を変える" variant="secondary" onPress={openSettings} />
       <Button label="データの出典を確認する" variant="secondary" onPress={() => router.push('/data-sources')} />
-      {snapshot.mode === 'device' && recording ? (
-        <Button label="記録を止める" variant="secondary" onPress={() => void actions.stopDeviceRecording()} />
-      ) : null}
       {snapshot.mode === 'device' && progress.status === 'stopped' ? (
         <>
           <Button label="記録を再開する" onPress={() => void actions.resumeDeviceRecording()} />

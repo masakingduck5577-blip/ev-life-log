@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, MinTouch, Spacing } from '@/constants/theme';
+import { Colors, MinTouch, Spacing, themed } from '@/constants/theme';
 import { useFrozenSimulatorUrl } from '@/recording/use-frozen-url';
 
 /** 読み込みにこれ以上かかったら、表示できなかったとみなしてリンクを出す */
@@ -72,7 +72,7 @@ function Frame({ url }: { url: string }) {
   );
 }
 
-const linkStyle = {
+const linkStyle = themed(() => ({
   display: 'flex',
   alignItems: 'center',
   gap: 4,
@@ -83,39 +83,41 @@ const linkStyle = {
   fontWeight: 700,
   textDecoration: 'none',
   whiteSpace: 'nowrap',
-} as const;
+}) as const);
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: Colors.panel,
-  },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingLeft: Spacing.three,
-    paddingRight: Spacing.one,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-    backgroundColor: Colors.panel,
-  },
-  barText: {
-    flex: 1,
-  },
-  changed: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    backgroundColor: Colors.evTint,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.two,
-    padding: Spacing.four,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: Colors.panel,
+    },
+    bar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      paddingLeft: Spacing.three,
+      paddingRight: Spacing.one,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+      backgroundColor: Colors.panel,
+    },
+    barText: {
+      flex: 1,
+    },
+    changed: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      paddingHorizontal: Spacing.three,
+      paddingVertical: Spacing.two,
+      backgroundColor: Colors.evTint,
+    },
+    center: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing.two,
+      padding: Spacing.four,
+    },
+  }),
+);

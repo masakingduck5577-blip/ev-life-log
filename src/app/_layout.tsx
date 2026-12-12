@@ -1,16 +1,15 @@
 import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { useEffect, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TestDataBanner } from '@/components/test-data-banner';
-import { Colors } from '@/constants/theme';
+import { Colors, setTestPalette } from '@/constants/theme';
 // スマホでは、位置のバックグラウンドのタスクをここで登録する（画面を作る前に必要）
 import '@/location/source';
-import { syncPalette } from '@/lib/palette';
 import { RecordingProvider, useRecording } from '@/recording/recording-context';
 
-const theme = {
+const navTheme = () => ({
   ...DefaultTheme,
   colors: {
     ...DefaultTheme.colors,
@@ -20,12 +19,12 @@ const theme = {
     text: Colors.ink,
     border: Colors.line,
   },
-};
+});
 
 export default function RootLayout() {
   return (
     <RecordingProvider>
-      <ThemeProvider value={theme}>
+      <Palette>
         <View style={styles.root}>
           <TestDataBanner />
           <BelowBanner>
@@ -39,22 +38,29 @@ export default function RootLayout() {
             />
           </BelowBanner>
         </View>
-      </ThemeProvider>
+      </Palette>
     </RecordingProvider>
   );
 }
 
+/**
+ * 色の切り替え：はじめの画面は紺。「お試しで見る」から記録の画面へ進んだら赤ピンク、「はじめる」からは紺のまま。
+ * 下の画面を描く前に色を決める（色は src/constants/theme.ts の Colors が、描くときに選ぶ）。
+ */
+function Palette({ children }: { children: ReactNode }) {
+  // 描くたびに色を決め直すので、React Compiler の覚えておく仕組みを使わない
+  'use no memo';
+  const { mode, ready, entered } = useRecording();
+  const test = ready && entered && mode === 'test';
+  setTestPalette(test);
+  return <ThemeProvider value={navTheme()}>{children}</ThemeProvider>;
+}
+
 /** 帯が上の余白（ノッチ）を使うので、その下の画面には上の余白を足さない */
 function BelowBanner({ children }: { children: ReactNode }) {
-  const { mode, ready, onboarded } = useRecording();
-  // テストデータと本当の記録で色を変える（はじめの入力が終わってから。途中で読み込み直さない）
-  useEffect(() => {
-    if (!ready || !onboarded) return;
-    const t = setTimeout(() => syncPalette(mode), 600);
-    return () => clearTimeout(t);
-  }, [ready, onboarded, mode]);
+  const { mode, ready, entered } = useRecording();
   const insets = useSafeAreaInsets();
-  const bannerShown = ready && mode === 'test';
+  const bannerShown = ready && entered && mode === 'test';
   return (
     <View style={styles.content}>
       <SafeAreaInsetsContext.Provider value={bannerShown ? { ...insets, top: 0 } : insets}>

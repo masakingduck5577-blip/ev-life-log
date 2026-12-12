@@ -9,7 +9,8 @@ import { useSimulatorUrl } from './use-simulator-url';
  */
 export function useFrozenSimulatorUrl() {
   const { ready } = useRecording();
-  const latest = useSimulatorUrl();
+  // シミュレーターの最初の画面（ホーム）から開く
+  const latest = useSimulatorUrl('home');
   const [url, setUrl] = useState<string | null>(null);
   // 読み込みが終わったら、そのときの URL に決める（描画中に state を合わせる書き方）
   if (ready && url == null) setUrl(latest);

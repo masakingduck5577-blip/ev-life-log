@@ -1,6 +1,6 @@
 import { Linking, Platform, StyleSheet, View } from 'react-native';
 
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Colors, Radius, Spacing, themed } from '@/constants/theme';
 import type { NotificationPermission } from '@/lib/notifications';
 import { locationStatusText, notificationStatusText } from '@/lib/use-permissions';
 import type { LocationPermission } from '@/location/source';
@@ -75,22 +75,24 @@ function Row({
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    gap: Spacing.three,
-    alignItems: 'flex-start',
-  },
-  icon: {
-    width: 40,
-    height: 40,
-    borderRadius: Radius.sm,
-    backgroundColor: Colors.evTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  text: {
-    flex: 1,
-    gap: Spacing.half,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    row: {
+      flexDirection: 'row',
+      gap: Spacing.three,
+      alignItems: 'flex-start',
+    },
+    icon: {
+      width: 40,
+      height: 40,
+      borderRadius: Radius.sm,
+      backgroundColor: Colors.evTint,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    text: {
+      flex: 1,
+      gap: Spacing.half,
+    },
+  }),
+);

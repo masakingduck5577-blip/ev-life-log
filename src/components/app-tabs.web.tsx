@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Colors, FontSize, MaxContentWidth, MinTouch, Spacing } from '@/constants/theme';
+import { Colors, FontSize, MaxContentWidth, MinTouch, Spacing, themed } from '@/constants/theme';
 import { TABS } from '@/constants/tabs';
 
 import { ThemedText } from './themed-text';
@@ -48,44 +48,46 @@ function TabButton({ children, isFocused, icon, ref: _ref, ...props }: TabButton
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: Colors.bg,
-  },
-  slot: {
-    flex: 1,
-  },
-  list: {
-    flexDirection: 'row',
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    backgroundColor: Colors.panel,
-    borderTopWidth: 1,
-    borderColor: Colors.line,
-  },
-  button: {
-    flex: 1,
-    minHeight: MinTouch + Spacing.four,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.half,
-    paddingTop: Spacing.two,
-  },
-  label: {
-    fontSize: FontSize.note,
-  },
-  indicator: {
-    height: 3,
-    width: 32,
-    borderRadius: 2,
-    marginTop: Spacing.one,
-  },
-  indicatorOn: {
-    backgroundColor: Colors.ev,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: Colors.bg,
+    },
+    slot: {
+      flex: 1,
+    },
+    list: {
+      flexDirection: 'row',
+      alignSelf: 'center',
+      width: '100%',
+      maxWidth: MaxContentWidth,
+      backgroundColor: Colors.panel,
+      borderTopWidth: 1,
+      borderColor: Colors.line,
+    },
+    button: {
+      flex: 1,
+      minHeight: MinTouch + Spacing.four,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing.half,
+      paddingTop: Spacing.two,
+    },
+    label: {
+      fontSize: FontSize.note,
+    },
+    indicator: {
+      height: 3,
+      width: 32,
+      borderRadius: 2,
+      marginTop: Spacing.one,
+    },
+    indicatorOn: {
+      backgroundColor: Colors.ev,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+  }),
+);

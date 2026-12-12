@@ -5,8 +5,23 @@ import { WebView } from 'react-native-webview';
 
 import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Spacing, themed } from '@/constants/theme';
 import { useFrozenSimulatorUrl } from '@/recording/use-frozen-url';
+
+/**
+ * アプリの中で開くときだけ隠すもの（Web 版シミュレーターそのものは変えない）：
+ * 結果の画面の下の「相談メモを作る」「レンタカーを予約」、「充電する場所は？ 地図でくわしく」のボタン。
+ * 相談メモと充電マップはアプリのタブにある。
+ */
+const HIDE_IN_APP_CSS = [
+  '.mapguide',
+  'footer.ft2',
+  'footer [data-go="memo"]',
+  'footer [data-go="rental"]',
+  'footer [data-act="rentalGo"]',
+].join(',') + '{display:none!important}';
+
+const INJECT = `(function(){if(document.getElementById('evll-app'))return;var s=document.createElement('style');s.id='evll-app';s.textContent=${JSON.stringify(HIDE_IN_APP_CSS)};(document.head||document.documentElement).appendChild(s);})();true;`;
 
 /** シミュレーションタブ（iPhone・Android）：Web 版シミュレーターを WebView で開く */
 export default function SimulationScreen() {
@@ -34,6 +49,8 @@ export default function SimulationScreen() {
           key={url}
           source={{ uri: url }}
           style={styles.web}
+          injectedJavaScriptBeforeContentLoaded={INJECT}
+          injectedJavaScript={INJECT}
           startInLoadingState
           renderLoading={() => (
             <View style={[StyleSheet.absoluteFill, styles.center]}>
@@ -52,29 +69,31 @@ export default function SimulationScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: Colors.panel,
-  },
-  web: {
-    flex: 1,
-    backgroundColor: Colors.panel,
-  },
-  changed: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    backgroundColor: Colors.evTint,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.two,
-    padding: Spacing.four,
-    backgroundColor: Colors.panel,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: Colors.panel,
+    },
+    web: {
+      flex: 1,
+      backgroundColor: Colors.panel,
+    },
+    changed: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      paddingHorizontal: Spacing.three,
+      paddingVertical: Spacing.two,
+      backgroundColor: Colors.evTint,
+    },
+    center: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing.two,
+      padding: Spacing.four,
+      backgroundColor: Colors.panel,
+    },
+  }),
+);

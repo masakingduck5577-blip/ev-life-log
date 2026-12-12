@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { Colors, Radius, Spacing, themed } from '@/constants/theme';
 
 import { DayRing } from './day-ring';
 import { ThemedText } from './themed-text';
@@ -33,40 +33,42 @@ function Row({ label, value, unit }: { label: string; value: string; unit: strin
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    backgroundColor: Colors.panel,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    padding: Spacing.three,
-  },
-  right: {
-    flex: 1,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    minHeight: 52,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: Colors.line,
-  },
-  value: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 2,
-  },
-  num: {
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: 800,
-    color: Colors.navy,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    card: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.three,
+      backgroundColor: Colors.panel,
+      borderRadius: Radius.md,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      padding: Spacing.three,
+    },
+    right: {
+      flex: 1,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: Spacing.two,
+      minHeight: 52,
+    },
+    divider: {
+      height: 1,
+      backgroundColor: Colors.line,
+    },
+    value: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: 2,
+    },
+    num: {
+      fontSize: 30,
+      lineHeight: 36,
+      fontWeight: 800,
+      color: Colors.navy,
+    },
+  }),
+);

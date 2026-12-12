@@ -13,7 +13,7 @@ import type { MapMarker, MapPath } from '@/components/route-map.types';
 import { TripOverride } from '@/components/trip-override';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
+import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
 import { formatDuration, formatShortDate, formatTime, fromDateKey } from '@/lib/format';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import { useAnalysis } from '@/recording/use-analysis';
@@ -154,9 +154,12 @@ function TripRow({
   const auto = answer == null ? t.autoAnswer : undefined;
   const asking = t.needsAnswer && answer == null && auto == null;
   const label = driving ? '運転中' : asking ? `${t.guess === 'car' ? '電車' : TRIP_LABEL[t.guess]}かも` : TRIP_LABEL[t.kind];
-  // 車かどうかを確かめる移動は、通った道を地図で見られる（聞いているときは、はじめから開く）
-  const checkable = asking || auto != null || t.needsAnswer || t.guess !== 'car';
+  // 通った道は地図で見られる。「車かも」と聞いているときだけ、はじめから開き、答えたら閉じる（車・車ではないと判断した移動は閉じておく）
   const [mapOpen, setMapOpen] = useState(asking);
+  const answerAndClose = (v: 'car' | 'transit' | null) => {
+    setMapOpen(false);
+    onAnswer(v);
+  };
   return (
     <View style={[styles.trip, asking && styles.tripAsk]}>
       <View style={styles.tripHead}>
@@ -168,7 +171,7 @@ function TripRow({
         </ThemedText>
         <ThemedText type="bold">{t.distanceKm < 10 ? t.distanceKm.toFixed(1) : Math.round(t.distanceKm)}km</ThemedText>
       </View>
-      {checkable && t.path.length > 1 ? (
+      {!driving && t.path.length > 1 ? (
         <>
           <Pressable
             role="button"
@@ -210,17 +213,24 @@ function TripRow({
           </View>
           <View style={styles.row2}>
             <View style={{ flex: 1 }}>
-              <Button label="車" variant="secondary" onPress={() => onAnswer('car')} />
+              <Button label="車" variant="secondary" onPress={() => answerAndClose('car')} />
             </View>
             <View style={{ flex: 1 }}>
-              <Button label="車ではない" variant="secondary" onPress={() => onAnswer('transit')} />
+              <Button label="車ではない" variant="secondary" onPress={() => answerAndClose('transit')} />
             </View>
           </View>
         </>
       ) : t.needsAnswer ? (
         <Button label="答えを直す" variant="secondary" onPress={() => onAnswer(null)} />
+      ) : t.guess !== 'car' && answer === 'transit' ? (
+        // 「車ではない」を確かめたあとは、説明を出さない（直したいときだけ押す）
+        <Pressable role="button" onPress={() => onAnswer(null)} style={styles.mapToggle}>
+          <ThemedText type="note" style={styles.mapToggleText}>
+            答えを直す
+          </ThemedText>
+        </Pressable>
       ) : t.guess !== 'car' ? (
-        <TripOverride trip={t} corrected={answer === 'car'} onChange={(v) => onAnswer(v)} />
+        <TripOverride trip={t} corrected={answer === 'car'} onChange={(v) => answerAndClose(v)} />
       ) : null}
     </View>
   );
@@ -291,107 +301,109 @@ function ChargeQuestion({
   );
 }
 
-const styles = StyleSheet.create({
-  mapToggle: {
-    minHeight: MinTouch,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-  },
-  mapToggleText: {
-    fontWeight: 700,
-    color: Colors.ev,
-    textDecorationLine: 'underline',
-  },
-  spotRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    minHeight: MinTouch,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-  },
-  summary: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: Spacing.one,
-  },
-  bigKm: {
-    fontSize: 40,
-    lineHeight: 48,
-    fontWeight: 800,
-    color: Colors.navy,
-  },
-  trip: {
-    gap: Spacing.two,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.two,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-  },
-  tripAsk: {
-    backgroundColor: Colors.evTint,
-    borderRadius: Radius.sm,
-  },
-  tripHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  tripTime: {
-    width: 116,
-  },
-  autoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  ask: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  askMark: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: Colors.ev,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  askMarkText: {
-    color: Colors.onEv,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: 800,
-  },
-  evRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 48,
-    borderBottomWidth: 1,
-    borderColor: Colors.line,
-  },
-  evValue: {
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: 800,
-    color: Colors.navy,
-  },
-  row2: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  charge: {
-    gap: Spacing.two,
-  },
-  input: {
-    minHeight: Math.max(MinTouch, 48),
-    borderWidth: 1,
-    borderColor: Colors.line,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Spacing.three,
-    fontSize: 16,
-    color: Colors.ink,
-    backgroundColor: Colors.panel,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    mapToggle: {
+      minHeight: MinTouch,
+      justifyContent: 'center',
+      alignSelf: 'flex-start',
+    },
+    mapToggleText: {
+      fontWeight: 700,
+      color: Colors.ev,
+      textDecorationLine: 'underline',
+    },
+    spotRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      minHeight: MinTouch,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    summary: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: Spacing.one,
+    },
+    bigKm: {
+      fontSize: 40,
+      lineHeight: 48,
+      fontWeight: 800,
+      color: Colors.navy,
+    },
+    trip: {
+      gap: Spacing.two,
+      paddingVertical: Spacing.three,
+      paddingHorizontal: Spacing.two,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    tripAsk: {
+      backgroundColor: Colors.evTint,
+      borderRadius: Radius.sm,
+    },
+    tripHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+    },
+    tripTime: {
+      width: 116,
+    },
+    autoRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+    },
+    ask: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+    },
+    askMark: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: Colors.ev,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    askMarkText: {
+      color: Colors.onEv,
+      fontSize: 14,
+      lineHeight: 18,
+      fontWeight: 800,
+    },
+    evRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      minHeight: 48,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    evValue: {
+      fontSize: 22,
+      lineHeight: 28,
+      fontWeight: 800,
+      color: Colors.navy,
+    },
+    row2: {
+      flexDirection: 'row',
+      gap: Spacing.two,
+    },
+    charge: {
+      gap: Spacing.two,
+    },
+    input: {
+      minHeight: Math.max(MinTouch, 48),
+      borderWidth: 1,
+      borderColor: Colors.line,
+      borderRadius: Radius.sm,
+      paddingHorizontal: Spacing.three,
+      fontSize: 16,
+      color: Colors.ink,
+      backgroundColor: Colors.panel,
+    },
+  }),
+);

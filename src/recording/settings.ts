@@ -126,6 +126,14 @@ export function basePrices(s: UserSettings): { gasPrice: number; homePrice: numb
 /** 試しに変えた値を使っているか */
 export const usingTrial = (s: Pick<UserSettings, 'trial'>) => hasTrial(s.trial);
 
+/** 自宅の電気料金の選択肢の名前（高い順に並べる） */
+export const ELEC_PLAN_ORDER = ['high', 'standard', 'night'] as const;
+export const ELEC_PLAN_NAME: Record<(typeof ELEC_PLAN_ORDER)[number], string> = {
+  high: '高めの料金プラン',
+  standard: '標準の料金プラン',
+  night: '安めの料金プラン',
+};
+
 /** 自宅の電気（円/kWh）。区分の単価、または入れた単価（0円も使う。未入力は標準の試算） */
 export function homePriceOf(s: Pick<UserSettings, 'elecPlan' | 'elecPrice'>): number {
   if (s.elecPlan === 'custom') return s.elecPrice != null && Number.isFinite(s.elecPrice) && s.elecPrice >= 0 ? s.elecPrice : PARAMS.homeKwhPrice;

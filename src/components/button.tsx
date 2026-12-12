@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
-import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
+import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
 
 import { ThemedText } from './themed-text';
 
@@ -90,85 +90,87 @@ export function Choice({ title, description, selected, onPress, disabled, badge,
   );
 }
 
-const styles = StyleSheet.create({
-  base: {
-    minHeight: 48,
-    borderRadius: Radius.md - 2,
-    paddingHorizontal: Spacing.four,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.two,
-  },
-  primary: {
-    backgroundColor: Colors.ev,
-  },
-  primaryDisabled: {
-    backgroundColor: Colors.gas,
-  },
-  secondary: {
-    backgroundColor: Colors.panel,
-    borderWidth: 1,
-    borderColor: Colors.line,
-  },
-  secondaryDisabled: {
-    backgroundColor: Colors.bg,
-  },
-  pressed: {
-    opacity: 0.75,
-  },
-  choice: {
-    minHeight: MinTouch + 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    padding: Spacing.three,
-    borderWidth: 1,
-    borderColor: Colors.line,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.panel,
-  },
-  choiceSelected: {
-    borderWidth: 1.5,
-    borderColor: Colors.ev,
-    backgroundColor: Colors.evTint,
-  },
-  choiceDisabled: {
-    backgroundColor: Colors.bg,
-  },
-  choiceImage: {
-    width: 72,
-    height: 44,
-  },
-  choiceText: {
-    flex: 1,
-    gap: Spacing.half,
-  },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: Colors.sub,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioSelected: {
-    borderColor: Colors.ev,
-  },
-  radioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: Colors.ev,
-  },
-  badge: {
-    backgroundColor: Colors.warnTint,
-    borderRadius: 999,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.half,
-  },
-  badgeText: {
-    fontWeight: 700,
-  },
-});
+const styles = themed(() =>
+  StyleSheet.create({
+    base: {
+      minHeight: 48,
+      borderRadius: Radius.md - 2,
+      paddingHorizontal: Spacing.four,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing.two,
+    },
+    primary: {
+      backgroundColor: Colors.ev,
+    },
+    primaryDisabled: {
+      backgroundColor: Colors.gas,
+    },
+    secondary: {
+      backgroundColor: Colors.panel,
+      borderWidth: 1,
+      borderColor: Colors.line,
+    },
+    secondaryDisabled: {
+      backgroundColor: Colors.bg,
+    },
+    pressed: {
+      opacity: 0.75,
+    },
+    choice: {
+      minHeight: MinTouch + 20,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.three,
+      padding: Spacing.three,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      borderRadius: Radius.md,
+      backgroundColor: Colors.panel,
+    },
+    choiceSelected: {
+      borderWidth: 1.5,
+      borderColor: Colors.ev,
+      backgroundColor: Colors.evTint,
+    },
+    choiceDisabled: {
+      backgroundColor: Colors.bg,
+    },
+    choiceImage: {
+      width: 72,
+      height: 44,
+    },
+    choiceText: {
+      flex: 1,
+      gap: Spacing.half,
+    },
+    radio: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      borderWidth: 2,
+      borderColor: Colors.sub,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    radioSelected: {
+      borderColor: Colors.ev,
+    },
+    radioDot: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: Colors.ev,
+    },
+    badge: {
+      backgroundColor: Colors.warnTint,
+      borderRadius: 999,
+      paddingHorizontal: Spacing.two,
+      paddingVertical: Spacing.half,
+    },
+    badgeText: {
+      fontWeight: 700,
+    },
+  }),
+);

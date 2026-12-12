@@ -1,4 +1,4 @@
-import { Colors } from '@/constants/theme';
+import { Colors, themed } from '@/constants/theme';
 
 import type { MapMarker } from './route-map.types';
 
@@ -17,7 +17,7 @@ const SLATE = '#3E546C';
  * 印（SVG）。種類は色だけでなく形でも示す（H・電池と稲妻・電池・家）。
  * 地図（Leaflet の HTML）と、地図の下の説明（react-native-svg の SvgXml）で同じものを使う。
  */
-const SVG: Record<MapMarker['kind'], string> = {
+const SVG = themed<Record<MapMarker['kind'], string>>(() => ({
   // Honda Charge の印だけ赤
   honda:
     `<circle cx="20" cy="20" r="19.5" fill="#FFFFFF"/><circle cx="20" cy="20" r="16" fill="${Colors.hondaCharge}"/>` +
@@ -41,7 +41,7 @@ const SVG: Record<MapMarker['kind'], string> = {
   here:
     `<circle cx="20" cy="20" r="19" fill="${Colors.evTint}" stroke="${Colors.navy}" stroke-width="2"/>` +
     `<circle cx="20" cy="20" r="9" fill="${Colors.navy}" stroke="#FFFFFF" stroke-width="3"/>`,
-};
+}));
 
 /** 印の大きさ（px） */
 export const PIN: Record<MapMarker['kind'], { size: number }> = {
@@ -57,10 +57,10 @@ export const PIN: Record<MapMarker['kind'], { size: number }> = {
 export const pinSvg = (kind: MapMarker['kind'], size = PIN[kind].size) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 40 40">${SVG[kind]}</svg>`;
 
-export const LINE = {
+export const LINE = themed(() => ({
   car: { color: Colors.ev, weight: 4, dashArray: undefined as string | undefined },
   transit: { color: Colors.gas, weight: 3, dashArray: '6 6' as string | undefined },
-};
+}));
 
 /** 地図の印（影をつけて、地図の上で見やすくする） */
 export const pinHtml = (kind: MapMarker['kind']) =>
