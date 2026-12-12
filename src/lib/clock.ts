@@ -99,6 +99,8 @@ export function createSimClock(options: { start: number; end: number; rate: numb
   let baseSim = options.start;
   let baseReal = Date.now();
   let rate = options.rate;
+  // 止まっている（速さ 0）間は時刻が進まないので、刻まない（テストデータは結果だけを見せるので、いつも止まっている）
+  ticker.setPaused(rate === 0);
 
   const now = () => Math.min(options.end, baseSim + (Date.now() - baseReal) * rate);
   const rebase = () => {
@@ -123,6 +125,7 @@ export function createSimClock(options: { start: number; end: number; rate: numb
       rebase();
       rate = next;
       notify();
+      ticker.setPaused(rate === 0);
     },
     jumpTo(ms) {
       baseSim = Math.max(options.start, Math.min(options.end, ms));
