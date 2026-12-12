@@ -1,0 +1,3 @@
+# Claude Code の個人設定（git に入れない）。
+# ルートの .gitignore は EAS Update の fingerprint（runtimeVersion）に入るので、ここに書く
+settings.local.json

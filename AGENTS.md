@@ -80,7 +80,8 @@ CLAUDE.md と GEMINI.md はこのファイルを読み込むだけにしてあ�
   npx eas-cli update --channel production --message "変更の内容"
   npx eas-cli update --channel preview --message "変更の内容"
   ```
-- **ネイティブの部品を足した・app.json のネイティブの設定を変えた**ときは、ビルドし直す（`runtimeVersion` は fingerprint なので、古いビルドには新しい更新が届かなくなる）。TestFlight のビルドは90日で使えなくなる。
+- **ネイティブの部品を足した・app.json のネイティブの設定を変えた**ときは、ビルドし直す（`runtimeVersion` は fingerprint なので、古いビルドには新しい更新が届かなくなる）。
+- **ルートの `.gitignore` は fingerprint に入る**ので、変えると古いビルドに更新が届かなくなる。git に入れないものは、そのフォルダの中の `.gitignore` に書く（例：`.claude/.gitignore`・`ev-data/.gitignore`）。更新を出す前に `npx eas-cli fingerprint:compare --build-id <ビルドのID>` で、配っているビルドと同じか確かめる。TestFlight のビルドは90日で使えなくなる。
 - `expo-notifications` が付けるプッシュ通知の権限は、`plugins/with-no-push-entitlement.js` で外している（お知らせはスマホの中だけで出すため）。
 
 ## Expo について（古い知識で書かない）
