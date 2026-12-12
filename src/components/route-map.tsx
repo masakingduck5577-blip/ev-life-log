@@ -19,7 +19,7 @@ const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist';
 /** 地図のページに渡す印の形 */
 const pinData = (m: MapMarker) => ({ id: m.id, lat: m.lat, lng: m.lng, title: m.title, detail: m.detail ?? '', html: pinHtml(m.kind), size: PIN[m.kind].size });
 
-export function RouteMap({ paths = [], markers = [], height = 260, label, pick, onViewChange, layerMarkers, onSelectMarker }: RouteMapProps) {
+export function RouteMap({ paths = [], markers = [], height = 260, label, pick, onViewChange, layerMarkers, onSelectMarker, focus }: RouteMapProps) {
   const webRef = useRef<ComponentRef<typeof WebView>>(null);
   // 見えている範囲に合わせた印（充電スポット）は、ページを作り直さずに入れ替える
   const liveJson = useMemo(() => JSON.stringify((layerMarkers ?? []).map(pinData)).replace(/</g, '\\u003c'), [layerMarkers]);
@@ -31,6 +31,20 @@ export function RouteMap({ paths = [], markers = [], height = 260, label, pick, 
     liveRef.current = liveJson;
     pushLive();
   }, [liveJson, pushLive]);
+  // 今いる場所に合わせる。ページを読み込み直したときは、もう一度渡す
+  const focusRef = useRef<string | null>(null);
+  const focusSent = useRef(false);
+  const pushFocus = useCallback(() => {
+    if (!focusRef.current || focusSent.current) return;
+    focusSent.current = true;
+    webRef.current?.injectJavaScript(`window.__focus && window.__focus(${focusRef.current});true;`);
+  }, []);
+  useEffect(() => {
+    focusRef.current =
+      focus != null ? JSON.stringify({ lat: focus.lat, lng: focus.lng, html: pinHtml('here'), size: PIN.here.size }).replace(/</g, '\\u003c') : null;
+    focusSent.current = false;
+    pushFocus();
+  }, [focus, pushFocus]);
   const pickEnabled = pick != null;
   // はじめの場所は最初の1回だけ使う（選び直しても地図を読み込み直さない）
   const [pickStart] = useState(() => pick?.initial ?? null);
@@ -43,6 +57,10 @@ export function RouteMap({ paths = [], markers = [], height = 260, label, pick, 
     };
     return buildHtml(data);
   }, [paths, markers, pickEnabled, pickStart]);
+  // 新しいページには、今いる場所をもう一度渡す（ページから範囲の知らせが来たときに渡す）
+  useEffect(() => {
+    focusSent.current = false;
+  }, [html]);
   // 中身が同じなら同じものを渡す（地図を読み込み直さない）
   const source = useMemo(() => ({ html }), [html]);
 
@@ -67,6 +85,7 @@ export function RouteMap({ paths = [], markers = [], height = 260, label, pick, 
             if (msg.type === 'view' && msg.view) {
               onViewChange?.(msg.view);
               pushLive();
+              pushFocus();
             }
             if (msg.type === 'select' && typeof msg.id === 'string') onSelectMarker?.(msg.id);
             if (msg.type === 'pick' && typeof msg.lat === 'number' && typeof msg.lng === 'number') pick?.onPick({ lat: msg.lat, lng: msg.lng });
@@ -141,6 +160,14 @@ function buildHtml(data: unknown): string {
     var b = map.getBounds();
     post({ type: 'view', view: { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast(), zoom: map.getZoom() } });
   }
+  // 今いる場所（アプリから渡される）
+  var here = null;
+  window.__focus = function (f) {
+    if (here) here.remove();
+    var hicon = L.divIcon({ className: '', iconSize: [f.size, f.size], iconAnchor: [f.size / 2, f.size / 2], html: f.html });
+    here = L.marker([f.lat, f.lng], { icon: hicon, title: '今いる場所' }).addTo(map);
+    map.setView([f.lat, f.lng], 14);
+  };
   map.on('moveend', report);
   if (bounds.length === 1) map.setView(bounds[0], 14);
   else if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds), { padding: [24, 24], maxZoom: 15 });

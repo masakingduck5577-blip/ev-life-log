@@ -1,6 +1,8 @@
+import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import geoMeta from '../../assets/geo/meta.json';
+import { LinkRow } from '@/components/link-row';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, MinTouch, Spacing } from '@/constants/theme';
@@ -91,11 +93,7 @@ export default function DataSourcesScreen() {
         sources={byKind('estimate')}
       />
       <Item title="参考にした資料" sources={byKind('reference')} />
-      <Item
-        title="計算の元データ（Web 版シミュレーター）"
-        note={`アプリと Web 版は同じ係数・料金・車のデータ（model.js・cars.js）を使っています。取り込んだ版：${SIM.source.commit ?? '不明'}`}
-        sources={[{ label: 'EV Life シミュレーター（GitHub）', url: SIM.source.repo }]}
-      />
+      <LinkRow title="計算のしかた" description="式と前提の数値（試しに変えられる）" onPress={() => router.push('/calc')} />
       <Item
         title="線路・駅・高速道路（電車と車の見分け）"
         checked={geoMeta.fetchedAt.slice(0, 10)}

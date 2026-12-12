@@ -13,6 +13,8 @@ export function useSimulatorUrl(screen: SimulatorScreen = 'gas'): string {
   const { settings } = useRecording();
   const result = useAnalysis();
   const yearKm = result && result.analysis.carKm > 0 ? result.analysis.ev.yearKm : undefined;
+  // 単価は計算に使っているもの（試しに変えた値があればそれ）
+  const prices = toEvInput(settings);
   return buildSimulatorUrl(
     {
       annualKm: yearKm,
@@ -22,9 +24,9 @@ export function useSimulatorUrl(screen: SimulatorScreen = 'gas'): string {
       gasFeKind: settings.gasFeKind,
       homeEnv: settings.homeEnv,
       elecPlan: settings.elecPlan,
-      homePrice: toEvInput(settings).homePrice,
-      gasPrice: settings.gasPrice,
-      publicPrice: toEvInput(settings).publicPrice,
+      homePrice: prices.homePrice,
+      gasPrice: prices.gasPrice,
+      publicPrice: prices.publicPrice,
       modelVersion: MODEL_VERSION,
     },
     screen,

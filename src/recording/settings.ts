@@ -2,7 +2,7 @@
  * 設定（はじめの入力・設定画面）の型と既定値、前の版からの移し替え。画面や端末に関係しない（テストから読める）。
  */
 import type { EvInput, HomeEnv } from '@/analysis/ev';
-import type { GasFeKind } from '@/analysis/model';
+import { hasTrial, resolveCalc, type GasFeKind, type TrialValues } from '@/analysis/model';
 import { DEFAULT_EV, MODEL, PARAMS, type ElecPlanKey } from '@/data/simulator';
 
 /** どの車で記録するか（はじめに の画面で選ぶ） */
@@ -39,13 +39,15 @@ export type UserSettings = {
   elecPlan: ElecPlan;
   /** 「自分で入力」の単価（円/kWh、調整額・賦課金を含む最終単価）。null は未入力（標準の試算で計算）。0 も使う */
   elecPrice: number | null;
-  /** 外で使う充電サービス */
+  /** 外で使う充電サービス（2026-12-12 から選ばない。計算にも使わない。前の設定との互換のため残す） */
   publicService: 'hondaCharge' | 'emp' | 'dealerFree' | 'none';
   /** 住んでいる市区町村（栃木県の市町、または「栃木県の外」）。null はまだ選んでいない */
   city: string | null;
   settingsVersion?: number;
   /** 前の版から料金の区分を移したとき（案内に使う） */
   migration?: SettingsMigration | null;
+  /** 「計算のしかた」で試しに変えた前提の数値（空のものは目安・あなたの入力）。null は元に戻した */
+  trial?: TrialValues | null;
 };
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -96,16 +98,33 @@ export function migrateSettings(saved: Partial<UserSettings> & { elecPlan?: stri
 
 /** 設定から、計算に使う単価などを決める（料金だけを変えても、電力量・残り・回数は変わらない） */
 export function toEvInput(s: UserSettings): EvInput {
+  const base = basePrices(s);
+  const t = s.trial ?? {};
+  const price = (v: number | undefined, fallback: number) => (v != null && Number.isFinite(v) && v >= 0 ? v : fallback);
   return {
     evKey: s.evKey,
     homeEnv: s.homeEnv,
     gasKmPerL: s.gasKmPerL,
     gasFeKind: s.gasFeKind ?? 'real',
-    gasPrice: Number.isFinite(s.gasPrice) && s.gasPrice >= 0 ? s.gasPrice : PARAMS.gasPrice,
-    homePrice: homePriceOf(s),
-    publicPrice: s.publicService === 'dealerFree' ? 0 : PARAMS.publicKwhPrice,
+    gasPrice: price(t.gasPrice, base.gasPrice),
+    homePrice: price(t.homePrice, base.homePrice),
+    publicPrice: price(t.publicPrice, base.publicPrice),
+    calc: resolveCalc(s.trial),
   };
 }
+
+/** 試しに変える前の単価（あなたの入力、または目安） */
+export function basePrices(s: UserSettings): { gasPrice: number; homePrice: number; publicPrice: number } {
+  return {
+    gasPrice: Number.isFinite(s.gasPrice) && s.gasPrice >= 0 ? s.gasPrice : PARAMS.gasPrice,
+    homePrice: homePriceOf(s),
+    // 外の充電は概算の単価（充電サービスの選択はやめた。前に選んだ値は残るが使わない）
+    publicPrice: PARAMS.publicKwhPrice,
+  };
+}
+
+/** 試しに変えた値を使っているか */
+export const usingTrial = (s: Pick<UserSettings, 'trial'>) => hasTrial(s.trial);
 
 /** 自宅の電気（円/kWh）。区分の単価、または入れた単価（0円も使う。未入力は標準の試算） */
 export function homePriceOf(s: Pick<UserSettings, 'elecPlan' | 'elecPrice'>): number {

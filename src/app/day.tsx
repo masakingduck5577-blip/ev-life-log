@@ -1,11 +1,15 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
+import { spotsNearRoute } from '@/analysis/analyze';
 import type { Trip } from '@/analysis/trips';
 import { Button } from '@/components/button';
 import { InfoBox } from '@/components/info-box';
-import { chargerKindLabel, isDriving, TRIP_LABEL } from '@/components/labels';
+import { chargerKindLabel, chargerMarker, isDriving, TRIP_LABEL } from '@/components/labels';
+import { MapLegend } from '@/components/map-legend';
+import { RouteMap } from '@/components/route-map';
+import type { MapMarker, MapPath } from '@/components/route-map.types';
 import { TripOverride } from '@/components/trip-override';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -27,6 +31,19 @@ export default function DayScreen() {
   const a = result?.analysis;
   const dayIndex = a?.days.findIndex((d) => d.dayStart === dayStart) ?? -1;
   const day = a && dayIndex >= 0 ? a.days[dayIndex] : null;
+  // この日の経路と、経路から500m以内の充電スポット
+  const spots = useMemo(() => (day ? spotsNearRoute(day.carTrips) : []), [day]);
+  const paths = useMemo<MapPath[]>(
+    () => (day?.trips ?? []).filter((t) => t.path.length > 1).map((t) => ({ points: t.path, kind: t.kind === 'car' ? 'car' : 'transit' })),
+    [day],
+  );
+  const markers = useMemo<MapMarker[]>(
+    () => [
+      ...(a?.home ? [{ id: 'home', kind: 'home' as const, lat: a.home.lat, lng: a.home.lng, title: '家' }] : []),
+      ...spots.map((s) => chargerMarker(s.charger, '通った道の近く')),
+    ],
+    [a, spots],
+  );
   // 読み込みが終わるまでは日付を出さない（サーバーで作る HTML には ?date= がないため、最初の表示をそろえる）
   const title = ready && Number.isFinite(dayStart) ? formatShortDate(dayStart) : '1日の記録';
 
@@ -50,6 +67,29 @@ export default function DayScreen() {
           運転{day.carTrips.length}回
         </ThemedText>
       </View>
+
+      {day.trips.length ? (
+        <Section title="経路と近くの充電スポット" icon={{ sf: 'map', md: 'map' }}>
+          <RouteMap label={`${title}の経路と、近くの充電スポットの地図`} fitKey={`day-${dayStart}`} height={300} paths={paths} markers={markers} />
+          <MapLegend />
+          <ThemedText type="note" color="sub">
+            青い線は車で通った道、点線は車ではない移動です。印は、車で通った道から500m以内の充電スポットです。
+          </ThemedText>
+          {spots.length === 0 ? (
+            <ThemedText color="sub">この日に通った道の近くに、充電スポットはありませんでした。</ThemedText>
+          ) : (
+            spots.slice(0, 10).map(({ charger: c }) => (
+              <View key={c.id} style={styles.spotRow}>
+                <ThemedText style={{ flex: 1 }}>{c.name}</ThemedText>
+                <ThemedText type="note" color="sub">
+                  {chargerKindLabel(c)}
+                  {c.kw ? ` ${c.kw}kW` : ''}
+                </ThemedText>
+              </View>
+            ))
+          )}
+        </Section>
+      ) : null}
 
       <Section title="移動">
         {day.trips.length === 0 ? <ThemedText color="sub">この日は移動がありません。</ThemedText> : null}
@@ -224,6 +264,14 @@ function ChargeQuestion({
 }
 
 const styles = StyleSheet.create({
+  spotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    minHeight: MinTouch,
+    borderBottomWidth: 1,
+    borderColor: Colors.line,
+  },
   summary: {
     flexDirection: 'row',
     alignItems: 'baseline',

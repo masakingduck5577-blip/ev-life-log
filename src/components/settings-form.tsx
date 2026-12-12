@@ -4,9 +4,10 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import type { HomeEnv } from '@/analysis/ev';
 import { EVS, GASES, MODEL, PARAMS } from '@/data/simulator';
 import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
-import type { CarType, ElecPlan, UserSettings } from '@/recording/settings';
+import { usingTrial, type CarType, type ElecPlan, type UserSettings } from '@/recording/settings';
 
 import { Choice } from './button';
+import { Icon } from './icon';
 import { InfoBox } from './info-box';
 import { Segmented } from './segmented';
 import { ThemedText } from './themed-text';
@@ -15,13 +16,6 @@ const HOME_ENV: { value: HomeEnv; title: string; short: string }[] = [
   { value: 'have', title: 'できる（充電設備がある）', short: 'できる' },
   { value: 'install', title: '設備を付ければできそう', short: '設備をつければ可能' },
   { value: 'none', title: 'できない', short: 'できない' },
-];
-
-const SERVICES: { value: UserSettings['publicService']; title: string }[] = [
-  { value: 'hondaCharge', title: 'Honda Charge' },
-  { value: 'emp', title: 'e-Mobility Power' },
-  { value: 'dealerFree', title: 'お店の無料充電' },
-  { value: 'none', title: '使わない' },
 ];
 
 const PLANS: { value: ElecPlan; title: string; note: string }[] = [
@@ -50,7 +44,8 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
     <View style={styles.form}>
       {!compact ? (
         <Group
-          title={ownEv ? '乗っているEV' : carType === 'loanerEv' ? '借りているEV' : '検討中のEV'}>
+          title={ownEv ? '乗っているEV' : carType === 'loanerEv' ? '借りているEV' : '検討中のEV'}
+          uses="電気の量・電気代・充電の回数・電池の残りの計算に使います">
           {Object.entries(EVS).map(([key, e]) => (
             <Choice
               key={key}
@@ -64,7 +59,7 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
       ) : null}
 
       {!ownEv || !compact ? (
-        <Group title={ownEv ? '比べるガソリン車の燃費' : '普段の実燃費'}>
+        <Group title={ownEv ? '比べるガソリン車の燃費' : '普段の実燃費'} uses="ガソリン代と給油の回数の計算に使います">
           <Choice
             title={ownEv ? '目安を使う（同じくらいの大きさの車）' : '分からない'}
             selected={value.gasKmPerL == null}
@@ -98,7 +93,7 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
         </Group>
       ) : null}
 
-      <Group title="自宅で充電できますか">
+      <Group title="自宅で充電できますか" uses="家と外の充電の回数、電気代を家と外に分ける計算に使います">
         {compact ? (
           // はじめの入力では、短い言葉で並べる
           <Segmented
@@ -125,7 +120,7 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
   );
 }
 
-/** 料金（自宅の電気・ガソリン・外の充電サービス）。結果の「料金を変更する」と設定画面で使う。全員が変えられる */
+/** 料金（自宅の電気・ガソリン）。結果の「料金を変更する」と設定画面で使う。全員が変えられる */
 export function PriceForm({ value, onChange }: Pick<Props, 'value' | 'onChange'>) {
   const m = value.migration;
   return (
@@ -135,7 +130,15 @@ export function PriceForm({ value, onChange }: Pick<Props, 'value' | 'onChange'>
           {`自宅の電気：${m.fromHomePrice}円/kWh → ${m.toHomePrice}円/kWh（${m.at}）。電費は${m.toModel}に変えました（前は${m.fromModel}）。入れていた燃費は「ふだんの実燃費」として使っています。`}
         </InfoBox>
       ) : null}
-      <Group title="自宅の電気料金" hint={`${MODEL.elec.area}・${MODEL.elec.refLabel}の単価を整数に丸めた目安です。基本料金の変化や、段階をまたぐ正確な請求額は含みません。`}>
+      {usingTrial(value) ? (
+        <InfoBox title="試しに変えた値を使っています">
+          「計算のしかた」の画面で前提の数値を変えています。そちらの値が、ここで選んだ料金より先に使われます。「計算のしかた」の「元に戻す」で戻せます。
+        </InfoBox>
+      ) : null}
+      <Group
+        title="自宅の電気料金"
+        hint={`${MODEL.elec.area}・${MODEL.elec.refLabel}の単価を整数に丸めた目安です。基本料金の変化や、段階をまたぐ正確な請求額は含みません。`}
+        uses="電気代（家で充電した分）の計算に使います">
         {PLANS.map((p) => (
           <Choice
             key={p.value}
@@ -160,7 +163,7 @@ export function PriceForm({ value, onChange }: Pick<Props, 'value' | 'onChange'>
           </ThemedText>
         ) : null}
       </Group>
-      <Group title="ガソリン代">
+      <Group title="ガソリン代" uses="ガソリン代の計算に使います">
         <NumberField
           label="ガソリン（円/L）"
           hint="固定の試算値です"
@@ -169,21 +172,15 @@ export function PriceForm({ value, onChange }: Pick<Props, 'value' | 'onChange'>
           onChange={(n) => onChange({ gasPrice: n ?? PARAMS.gasPrice })}
         />
       </Group>
-      <Group title="外で使う充電サービス" hint={`金額を入れていない外の充電は、${PARAMS.publicKwhPrice}円/kWh の概算で計算します（各サービスの時間課金の料金ではありません）。`}>
-        {SERVICES.map((s) => (
-          <Choice
-            key={s.value}
-            title={s.title}
-            selected={value.publicService === s.value}
-            onPress={() => onChange({ publicService: s.value })}
-          />
-        ))}
-      </Group>
+      <ThemedText type="note" color="sub">
+        {`外での充電は、${PARAMS.publicKwhPrice}円/kWh の概算で計算します（各サービスの時間課金の料金ではありません）。`}
+      </ThemedText>
     </View>
   );
 }
 
-function Group({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+/** 入力の1項目。uses：その値がどの結果に使われるか（項目の下に1行で出す） */
+function Group({ title, hint, uses, children }: { title: string; hint?: string; uses?: string; children: React.ReactNode }) {
   return (
     <View style={styles.group} role="radiogroup" aria-label={title}>
       <ThemedText type="heading">{title}</ThemedText>
@@ -193,17 +190,26 @@ function Group({ title, hint, children }: { title: string; hint?: string; childr
         </ThemedText>
       ) : null}
       {children}
+      {uses ? (
+        <View style={styles.uses}>
+          <Icon sf="arrow.turn.down.right" md="subdirectory_arrow_right" size={16} color={Colors.navy} />
+          <ThemedText type="note" style={styles.usesText}>
+            {uses}
+          </ThemedText>
+        </View>
+      ) : null}
     </View>
   );
 }
 
-/** 数の入力。空欄は未入力（null）。0以下（allowZero なら負）や数でないものは、エラーを出して値を変えない */
-function NumberField({
+/** 数の入力。空欄は未入力（null）。0以下（allowZero なら負）・max より大きい・数でないものは、エラーを出して値を変えない */
+export function NumberField({
   label,
   hint,
   value,
   placeholder,
   allowZero,
+  max,
   onChange,
 }: {
   label: string;
@@ -211,6 +217,7 @@ function NumberField({
   value: number | null;
   placeholder: string;
   allowZero?: boolean;
+  max?: number;
   onChange: (n: number | null) => void;
 }) {
   const [text, setText] = useState(value != null ? String(value) : '');
@@ -232,8 +239,16 @@ function NumberField({
             return;
           }
           const n = /^\d*\.?\d+$|^\d+\.$/.test(s) ? parseFloat(s) : NaN;
-          const ok = Number.isFinite(n) && (allowZero ? n >= 0 : n > 0);
-          setError(ok ? null : allowZero ? '0以上の数を入れてください' : '0より大きい数を入れてください');
+          const ok = Number.isFinite(n) && (allowZero ? n >= 0 : n > 0) && (max == null || n <= max);
+          setError(
+            ok
+              ? null
+              : max != null && n > max
+                ? `${max}以下の数を入れてください`
+                : allowZero
+                  ? '0以上の数を入れてください'
+                  : '0より大きい数を入れてください',
+          );
           if (ok) onChange(n);
         }}
         inputMode="decimal"
@@ -262,6 +277,16 @@ const styles = StyleSheet.create({
   },
   field: {
     gap: Spacing.one,
+  },
+  uses: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.one,
+    paddingTop: Spacing.one,
+  },
+  usesText: {
+    flex: 1,
+    color: Colors.navy,
   },
   input: {
     minHeight: Math.max(MinTouch, 48),

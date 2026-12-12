@@ -3,8 +3,8 @@ import type { LatLng } from '@/analysis/geo';
 export type MapPath = { points: LatLng[]; kind: 'car' | 'transit' };
 export type MapMarker = LatLng & {
   id: string;
-  /** home：家／quick：急速／normal：普通／honda：Honda Charge／stop：止まった場所 */
-  kind: 'home' | 'quick' | 'normal' | 'honda' | 'stop';
+  /** home：家／quick：急速／normal：普通／honda：Honda Charge／stop：止まった場所／here：今いる場所 */
+  kind: 'home' | 'quick' | 'normal' | 'honda' | 'stop' | 'here';
   title: string;
   detail?: string;
 };
@@ -28,4 +28,6 @@ export type RouteMapProps = {
   layerMarkers?: MapMarker[];
   /** layerMarkers の印を押したとき */
   onSelectMarker?: (id: string) => void;
+  /** 地図をこの場所に合わせ、「今いる場所」の印を出す。key が変わるたびに合わせ直す */
+  focus?: (LatLng & { key: number }) | null;
 };

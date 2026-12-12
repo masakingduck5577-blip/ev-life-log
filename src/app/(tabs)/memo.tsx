@@ -1,5 +1,7 @@
+import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Linking, Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
 
 import { formatTimes } from '@/analysis/ev';
 import { Button } from '@/components/button';
@@ -9,7 +11,9 @@ import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
 import { formatDate, formatKm, formatMan, formatYen } from '@/lib/format';
+import { buildShareText } from '@/lib/share-summary';
 import { useRecording } from '@/recording/recording-context';
+import { usingTrial } from '@/recording/settings';
 import { useAnalysis } from '@/recording/use-analysis';
 import { useSimulatorUrl } from '@/recording/use-simulator-url';
 import { getStore } from '@/storage/store';
@@ -33,6 +37,9 @@ export default function MemoScreen() {
   const { startedAt, carType, settings } = useRecording();
   const simUrl = useSimulatorUrl('cost');
   const [memo, setMemo] = useState<MemoState>({ asks: {}, note: '' });
+  // 共有：まず見本を見せ、本人が押したときだけ共有の画面を開く（自動では送らない）
+  const [preview, setPreview] = useState(false);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
 
   useEffect(() => {
     void getStore()
@@ -47,6 +54,34 @@ export default function MemoScreen() {
   const a = result?.analysis;
   const ev = a?.ev;
   const ownEv = carType === 'ownEv';
+  const shareText =
+    result && a && a.carTripCount > 0
+      ? buildShareText({
+          analysis: a,
+          evInput: result.evInput,
+          ownEv,
+          ownCostYen: ownEv ? result.own.totalYen : null,
+          asks: ASKS.filter((q) => memo.asks[q.id]).map((q) => q.label),
+          note: memo.note,
+          trial: usingTrial(settings),
+          appVersion: Constants.expoConfig?.version ?? '不明',
+        })
+      : null;
+  const openShare = async () => {
+    if (!shareText) return;
+    setShareMsg(null);
+    try {
+      // ブラウザで共有の画面がないときは、文をコピーする
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && !navigator.share) {
+        await navigator.clipboard.writeText(shareText);
+        setShareMsg('このブラウザには共有の画面がないので、文をコピーしました。メールなどに貼り付けて送れます。');
+        return;
+      }
+      await Share.share({ message: shareText, title: 'EVライフログ 結果のまとめ' });
+    } catch {
+      setShareMsg('共有の画面を開けませんでした。');
+    }
+  };
 
   return (
     <Screen title="相談メモ" tabs lead="記録の結果を1枚にまとめました。お店でスタッフに見せられます。">
@@ -122,10 +157,39 @@ export default function MemoScreen() {
           <Button label="印刷・PDFで保存" onPress={() => window.print()} />
         ) : null}
         <Button label="Web版シミュレーターで詳しく見る" variant="secondary" onPress={() => void Linking.openURL(simUrl)} />
-        <ThemedText type="note" color="sub">
-          お店に集計の結果（走った距離・充電の回数・費用）を送る機能は準備中です。送る前に同意の画面を出します。
-        </ThemedText>
+        <Button label="計算のしかたを見る" variant="secondary" onPress={() => router.push('/calc')} />
       </Section>
+
+      {shareText ? (
+        <Section title="結果を共有する" icon={{ sf: 'square.and.arrow.up', md: 'share' }}>
+          <ThemedText color="sub">メールやメッセージで、結果のまとめを送れます。送る前に中身を確かめられます。</ThemedText>
+          {!preview ? (
+            <Button label="結果を共有する" onPress={() => setPreview(true)} />
+          ) : (
+            <>
+              <InfoBox title="位置や通った道は含まれません">
+                送るのは、下の文だけです（集計した数字と、聞きたいこと・メモ）。
+              </InfoBox>
+              <ThemedText type="bold">送る内容の見本</ThemedText>
+              <View style={styles.preview}>
+                <ThemedText type="note" selectable>
+                  {shareText}
+                </ThemedText>
+              </View>
+              <ThemedText type="note" color="sub">
+                最後の「#EVLL」の行は、集計に使う1行です。
+              </ThemedText>
+              <Button label="共有の画面を開く" onPress={() => void openShare()} />
+              <Button label="やめる" variant="secondary" onPress={() => setPreview(false)} />
+              {shareMsg ? (
+                <ThemedText type="note" role="status">
+                  {shareMsg}
+                </ThemedText>
+              ) : null}
+            </>
+          )}
+        </Section>
+      ) : null}
     </Screen>
   );
 }
@@ -181,6 +245,13 @@ const styles = StyleSheet.create({
   boxOn: {
     backgroundColor: Colors.ev,
     borderColor: Colors.ev,
+  },
+  preview: {
+    borderWidth: 1,
+    borderColor: Colors.line,
+    borderRadius: Radius.sm,
+    padding: Spacing.three,
+    backgroundColor: Colors.bg,
   },
   note: {
     minHeight: 88,

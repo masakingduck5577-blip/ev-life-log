@@ -14,9 +14,8 @@ import type { CarType } from '@/recording/engine';
 import { useRecording, useRecordingActions } from '@/recording/recording-context';
 
 const CAR_TYPES: { value: CarType; title: string }[] = [
-  { value: 'gas', title: '今乗っている車（ガソリン車）で記録' },
-  { value: 'loanerEv', title: 'お店の代車・レンタカーのEVで記録' },
-  { value: 'ownEv', title: 'EVに乗っている' },
+  { value: 'gas', title: 'ガソリン車' },
+  { value: 'ownEv', title: 'EV' },
 ];
 
 /** 設定：位置とお知らせの許可、車と住まい（初期設定と同じ内容） */
@@ -24,7 +23,8 @@ export default function SettingsScreen() {
   const { settings, carType, answers } = useRecording();
   const actions = useRecordingActions();
   const { location, notification } = usePermissions();
-  const car = carType ?? 'gas';
+  // 代車・レンタカーのEV（前の版で選べた）は、ガソリン車と同じ扱いで出す
+  const car: CarType = carType === 'ownEv' ? 'ownEv' : 'gas';
 
   return (
     <Screen title="設定" back>
@@ -61,6 +61,7 @@ export default function SettingsScreen() {
       <CityPicker value={settings.city} onChange={(city) => void actions.updateSettings({ city })} />
       <SettingsForm carType={car} value={settings} onChange={(p) => void actions.updateSettings(p)} />
       <Section title="このアプリについて" icon={{ sf: 'info.circle', md: 'info' }}>
+        <LinkRow title="計算のしかた" description="式と前提の数値（試しに変えられる）" onPress={() => router.push('/calc')} />
         <LinkRow title="データについて" description="出典と確認日" onPress={() => router.push('/data-sources')} />
       </Section>
     </Screen>

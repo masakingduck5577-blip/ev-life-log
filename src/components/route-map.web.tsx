@@ -83,6 +83,7 @@ export function RouteMap({
   onViewChange,
   layerMarkers,
   onSelectMarker,
+  focus,
 }: RouteMapProps) {
   const el = useRef<HTMLDivElement | null>(null);
   const [refs, setRefs] = useState<Refs | null>(null);
@@ -126,6 +127,20 @@ export function RouteMap({
     refs.live.clearLayers();
     for (const mk of layerMarkers ?? []) markerOf(refs.L, mk, false).on('click', () => selectRef.current?.(mk.id)).addTo(refs.live);
   }, [refs, layerMarkers]);
+
+  // 今いる場所に合わせる（key が変わったときだけ）
+  const focusLat = focus?.lat;
+  const focusLng = focus?.lng;
+  const focusKey = focus?.key;
+  useEffect(() => {
+    if (!refs || focusLat == null || focusLng == null) return;
+    const { L, map: m } = refs;
+    const here = markerOf(L, { id: 'here', kind: 'here', lat: focusLat, lng: focusLng, title: '今いる場所' }).addTo(m);
+    m.setView([focusLat, focusLng], 14);
+    return () => {
+      here.remove();
+    };
+  }, [refs, focusLat, focusLng, focusKey]);
 
   // 地図を押して場所を選ぶ：押した所に家の印を置き、場所を知らせる
   const pickRef = useRef(pick);

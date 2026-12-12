@@ -55,7 +55,7 @@ export default function CostScreen() {
           ガソリン {input.gasPrice}円/L（{ev.gasFeSource === 'real' ? '燃費は入力したふだんの実燃費' : `燃費はカタログ値の${Math.round(PARAMS.gasRealFactor * 100)}%`}）・家の電気 {input.homePrice}円/kWh・外の充電 {input.publicPrice}円/kWh で計算。
           {input.homeEnv === 'none' ? '家で充電できないので、すべて外の充電で計算しています。' : `家で ${formatYen(cost.evHome)}、外で ${formatYen(cost.evPublic)}。`}
         </ThemedText>
-        <Button label="計算の詳細を見る" variant="secondary" onPress={() => router.push('/result/calc')} />
+        <Button label="計算のしかたを見る" variant="secondary" onPress={() => router.push('/calc')} />
         <Button label="料金を変更する" variant="secondary" onPress={() => router.push('/prices')} />
       </Section>
 

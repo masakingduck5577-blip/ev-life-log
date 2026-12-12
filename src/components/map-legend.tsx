@@ -14,10 +14,11 @@ const ITEMS: { kind: MapMarker['kind']; label: string }[] = [
 ];
 
 /** 地図の印の説明（地図の下）。地図と同じ印を出す */
-export function MapLegend() {
+export function MapLegend({ here }: { here?: boolean }) {
+  const items = here ? [...ITEMS, { kind: 'here' as const, label: '今いる場所' }] : ITEMS;
   return (
     <View style={styles.row}>
-      {ITEMS.map((it) => (
+      {items.map((it) => (
         <View key={it.kind} style={styles.item}>
           <View aria-hidden>
             <SvgXml xml={pinSvg(it.kind, 28)} width={28} height={28} />

@@ -5,6 +5,8 @@
  * 全国を一度に読み込まない。index.json の県ごとの範囲を見て、必要な県のファイルだけ読む：
  *   地図に出す点 → <県>-points.json（軽い）／詳細・計算 → <県>-details.json
  */
+import { distanceM } from '@/analysis/geo';
+
 import { CHARGER_FILES } from './charger-files';
 import indexRaw from '../../assets/chargers/index.json';
 import type { Charger } from './simulator';
@@ -147,3 +149,23 @@ export function boxAround(points: { lat: number; lng: number }[], marginM: numbe
 
 /** 載っている件数。Honda Charge は公式サイトのデータの転載に許可が要るため載せていない */
 export const CHARGER_TOTAL = CHARGER_INDEX.prefectures.reduce((s, p) => s + p.count, 0);
+
+/** 近い充電スポットを探すときの一番遠い距離（km）。これより遠いものは「近く」に出さない */
+export const NEAREST_MAX_KM = 30;
+
+/**
+ * 場所から近い順に n か所（距離つき）。近くから少しずつ広げて探す（全国を一度に読まない）。
+ * NEAREST_MAX_KM より遠いものと、データのない地域は空の一覧になる。
+ */
+export function nearestChargers(p: { lat: number; lng: number }, n = 5): { charger: ChargerDetail; distanceM: number }[] {
+  for (const km of [2, 5, 10, NEAREST_MAX_KM]) {
+    const box = boxAround([p], km * 1000)!;
+    const found = chargersInBox(box)
+      .map((c) => ({ charger: c, distanceM: distanceM(p, c) }))
+      .filter((x) => x.distanceM <= km * 1000)
+      .sort((a, b) => a.distanceM - b.distanceM);
+    // 見つかった数が足りなければ、もっと広く探す（箱の角は円の外なので、半径の中だけで数える）
+    if (found.length >= n || km === NEAREST_MAX_KM) return found.slice(0, n);
+  }
+  return [];
+}

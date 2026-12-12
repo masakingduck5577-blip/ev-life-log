@@ -4,22 +4,9 @@
  */
 import { Platform } from 'react-native';
 
-export function buildNavUrls(navQuery: string) {
-  const isCoord = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(navQuery);
-  const q = isCoord ? navQuery : encodeURIComponent(navQuery);
-  return {
-    google: `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`,
-    apple: `https://maps.apple.com/directions?destination=${q}&mode=driving`, // iOS 18.4以降
-    appleLegacy: `https://maps.apple.com/?daddr=${q}&dirflg=d`, // それより前のiOS向け
-  };
-}
+import type { buildNavUrls } from './map-urls';
 
-/** 目的地の文字：決まっていればそれ、なければ「施設名 住所」、住所がなければ座標 */
-export function navQueryOf(c: { name: string; lat: number; lng: number; nav?: string; address?: string }): string {
-  if (c.nav) return c.nav;
-  if (c.address && !c.address.includes('住所なし')) return `${c.name} ${c.address}`;
-  return `${c.lat},${c.lng}`;
-}
+export { appleMapsPlaceUrl, buildNavUrls, navQueryOf } from './map-urls';
 
 const userAgent = () => (typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string' ? navigator.userAgent : '');
 
@@ -48,3 +35,4 @@ export function appleUrlFor(urls: ReturnType<typeof buildNavUrls>): string {
   if (major && (major < 18 || (major === 18 && minor < 4))) return urls.appleLegacy;
   return urls.apple;
 }
+

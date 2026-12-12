@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { formatTimes, TANK_L } from '@/analysis/ev';
 import { Section } from '@/components/screen';
@@ -8,6 +8,7 @@ import { co2Reduction } from '@/data/co2';
 import { EVS } from '@/data/simulator';
 import { formatNumber, formatShortDate, formatYen, jstMidnight, roundYen } from '@/lib/format';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
+import { usingTrial } from '@/recording/settings';
 import type { AnalysisResult } from '@/recording/use-analysis';
 
 import { Icon } from './icon';
@@ -140,12 +141,35 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
   );
 }
 
-/** 金額の近くに出す2つの入口：計算の詳細・料金を変更する */
+/** 金額の近くに出す入口：料金を変更する */
 function CalcLinks() {
   return (
     <View style={styles.calcLinks}>
-      <LinkRow title="計算の詳細を見る" description="式・係数・季節の違い" onPress={() => router.push('/result/calc')} />
-      <LinkRow title="料金を変更する" description="自宅の電気・ガソリン・外の充電" onPress={() => router.push('/prices')} />
+      <LinkRow title="料金を変更する" description="自宅の電気・ガソリン" onPress={() => router.push('/prices')} />
+    </View>
+  );
+}
+
+/** 結果のカードの下に小さく出す「計算のしかたを見る」。試しに変えた値を使っているときは、そのことも出す */
+export function CalcLink() {
+  const { settings } = useRecording();
+  const trial = usingTrial(settings);
+  return (
+    <View style={{ gap: Spacing.half }}>
+      {trial ? (
+        <ThemedText type="note" color="sub">
+          「計算のしかた」で試しに変えた値で計算しています。
+        </ThemedText>
+      ) : null}
+      <Pressable
+        role="link"
+        onPress={() => router.push('/calc')}
+        style={({ pressed }) => [styles.smallLink, pressed && { opacity: 0.7 }]}>
+        <ThemedText type="note" style={styles.smallLinkText}>
+          計算のしかたを見る
+        </ThemedText>
+        <Icon sf="chevron.right" md="chevron_right" size={16} color={Colors.navy} />
+      </Pressable>
     </View>
   );
 }
@@ -398,6 +422,19 @@ const styles = StyleSheet.create({
   calcLinks: {
     borderTopWidth: 1,
     borderColor: Colors.line,
+  },
+  smallLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-end',
+    gap: Spacing.half,
+    minHeight: 44,
+    paddingHorizontal: Spacing.one,
+  },
+  smallLinkText: {
+    color: Colors.navy,
+    fontWeight: 700,
+    textDecorationLine: 'underline',
   },
   evLine: {
     flexDirection: 'row',

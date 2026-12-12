@@ -37,6 +37,10 @@ const SVG: Record<MapMarker['kind'], string> = {
     `<rect x="0.5" y="0.5" width="39" height="39" rx="9" fill="#FFFFFF"/><rect x="3.5" y="3.5" width="33" height="33" rx="7" fill="${Colors.ev}"/>` +
     '<text x="20" y="26.6" text-anchor="middle" font-size="18" font-weight="700" font-family="sans-serif" fill="#FFFFFF">家</text>',
   stop: `<circle cx="20" cy="20" r="18" fill="#FFFFFF" stroke="${Colors.navy}" stroke-width="4"/><circle cx="20" cy="20" r="7" fill="${Colors.navy}"/>`,
+  // 今いる場所：二重の輪（ほかの印と形で見分ける）
+  here:
+    `<circle cx="20" cy="20" r="19" fill="${Colors.evTint}" stroke="${Colors.navy}" stroke-width="2"/>` +
+    `<circle cx="20" cy="20" r="9" fill="${Colors.navy}" stroke="#FFFFFF" stroke-width="3"/>`,
 };
 
 /** 印の大きさ（px） */
@@ -46,6 +50,7 @@ export const PIN: Record<MapMarker['kind'], { size: number }> = {
   normal: { size: 30 },
   home: { size: 32 },
   stop: { size: 18 },
+  here: { size: 30 },
 };
 
 /** 印の SVG（大きさは size px） */

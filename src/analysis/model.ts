@@ -53,9 +53,91 @@ export type GasFeSource = 'real' | 'catalog' | 'default';
  * 実燃費はそのまま、カタログ値（入力・比べる車の既定）には 0.85 を1回だけ掛ける。
  * 0・負・数でない値は割り算に使わない（比べる車の既定に戻す）。
  */
-export function gasKmPerL(input: number | null, kind: GasFeKind, catalogFe: number): { kmPerL: number; source: GasFeSource } {
+export function gasKmPerL(
+  input: number | null,
+  kind: GasFeKind,
+  catalogFe: number,
+  gasReal = GAS_REAL,
+): { kmPerL: number; source: GasFeSource } {
   if (input != null && Number.isFinite(input) && input > 0) {
-    return kind === 'real' ? { kmPerL: input, source: 'real' } : { kmPerL: input * GAS_REAL, source: 'catalog' };
+    return kind === 'real' ? { kmPerL: input, source: 'real' } : { kmPerL: input * gasReal, source: 'catalog' };
   }
-  return { kmPerL: catalogFe * GAS_REAL, source: 'default' };
+  return { kmPerL: catalogFe * gasReal, source: 'default' };
 }
+
+/* ---------- 計算の前提の数値（「計算のしかた」の画面で試しに変えられる） ---------- */
+
+/** 計算の前提の数値。料金（ガソリン・家・外の電気）は EvInput の単価で渡す */
+export type CalcParams = {
+  /** 燃費の補正（カタログ燃費 × この値） */
+  gasReal: number;
+  /** 電費の補正 A（1年の平均） */
+  evA: number;
+  /** 季節の係数 S（1〜12月） */
+  season: number[];
+  /** 家の充電の速さ（kW、コンセント側） */
+  homeKw: number;
+  /** 外で充電する電池の残り（%） */
+  publicFrom: number;
+  /** 外の充電で入れる電池の残り（%） */
+  publicTo: number;
+};
+
+export const DEFAULT_CALC: CalcParams = { gasReal: GAS_REAL, evA: A, season: S, homeKw: 3, publicFrom: 20, publicTo: 80 };
+
+/** 試しに変えた値（空のものは目安・あなたの入力を使う）。このスマホの中だけに保存する */
+export type TrialValues = Partial<{
+  gasPrice: number;
+  homePrice: number;
+  publicPrice: number;
+  gasReal: number;
+  evA: number;
+  /** 1〜12月。null はその月を変えていない */
+  season: (number | null)[];
+  homeKw: number;
+  publicFrom: number;
+  publicTo: number;
+}>;
+
+/** 試しに変えられる範囲（この外の値は目安に戻す） */
+export const TRIAL_RANGE = {
+  gasReal: [0, 2],
+  evA: [0, 2],
+  season: [0, 3],
+  homeKw: [0, 50],
+  publicFrom: [0, 95],
+  publicTo: [5, 100],
+} as const;
+
+const inRange = (v: unknown, [lo, hi]: readonly [number, number], loOpen = true): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && (loOpen ? v > lo : v >= lo) && v <= hi;
+
+/** 試しに変えた値から計算の前提を作る。おかしな値（範囲の外・外の充電の % が逆）は目安に戻す */
+export function resolveCalc(t: TrialValues | null | undefined): CalcParams {
+  const d = DEFAULT_CALC;
+  if (!t) return d;
+  const r = TRIAL_RANGE;
+  const publicFrom = inRange(t.publicFrom, r.publicFrom, false) ? t.publicFrom : d.publicFrom;
+  const publicTo = inRange(t.publicTo, r.publicTo) ? t.publicTo : d.publicTo;
+  const okSoc = publicTo > publicFrom;
+  return {
+    gasReal: inRange(t.gasReal, r.gasReal) ? t.gasReal : d.gasReal,
+    evA: inRange(t.evA, r.evA) ? t.evA : d.evA,
+    season: d.season.map((v, i) => {
+      const x = t.season?.[i];
+      return inRange(x, r.season) ? x : v;
+    }),
+    homeKw: inRange(t.homeKw, r.homeKw) ? t.homeKw : d.homeKw,
+    publicFrom: okSoc ? publicFrom : d.publicFrom,
+    publicTo: okSoc ? publicTo : d.publicTo,
+  };
+}
+
+/** 試しに変えた値があるか */
+export function hasTrial(t: TrialValues | null | undefined): boolean {
+  if (!t) return false;
+  return Object.entries(t).some(([k, v]) => (k === 'season' ? Array.isArray(v) && v.some((x) => x != null) : v != null));
+}
+
+/** 前提の数値で計算した総合電費係数 F ＝ A × S[月] */
+export const factorWith = (p: CalcParams, month: number) => p.evA * p.season[mi(month)];

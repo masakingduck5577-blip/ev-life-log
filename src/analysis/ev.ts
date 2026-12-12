@@ -20,14 +20,25 @@ import { DAY_MS } from '@/lib/clock';
 import { jstMidnight } from '@/lib/format';
 import { EVS, GASES, PARAMS, type EvSpec } from '@/data/simulator';
 
-import { acFullKwh, factor, gasKmPerL as applyGasFe, jstMonth, jstYearMonth, nextMonthStart, type GasFeKind, type GasFeSource } from './model';
+import {
+  acFullKwh,
+  DEFAULT_CALC,
+  factorWith,
+  gasKmPerL as applyGasFe,
+  jstMonth,
+  jstYearMonth,
+  nextMonthStart,
+  type CalcParams,
+  type GasFeKind,
+  type GasFeSource,
+} from './model';
 import type { Stop, Trip } from './trips';
 
-/** 家の充電の速さ（kW、コンセント側）。200Vの普通充電の目安（実証用の仮定） */
-export const HOME_CHARGE_KW = 3;
+/** 家の充電の速さ（kW、コンセント側）。200Vの普通充電の目安（実証用の仮定。「計算のしかた」で試しに変えられる） */
+export const HOME_CHARGE_KW = DEFAULT_CALC.homeKw;
 export const FULL_SOC = 100;
-export const SAFE_SOC = 20;
-export const PUBLIC_TARGET_SOC = 80;
+export const SAFE_SOC = DEFAULT_CALC.publicFrom;
+export const PUBLIC_TARGET_SOC = DEFAULT_CALC.publicTo;
 export const HOME_MIN_PARK_MIN = 60;
 /** ガソリンスタンドに行く回数の計算に使うタンクの大きさ（L、目安） */
 export const TANK_L = 30;
@@ -49,6 +60,8 @@ export type EvInput = {
   publicPrice: number;
   /** 比べるとき：全部の運転をこの月（1〜12）の係数で計算し直す。省くと走った月 */
   forceMonth?: number;
+  /** 計算の前提の数値（燃費・電費の補正、季節の係数、家の充電の速さ、外の充電の%）。省くと目安 */
+  calc?: CalcParams;
 };
 
 export type DayBattery = {
@@ -153,7 +166,12 @@ function simulate(
   days: number,
   until: number,
   forceMonth: number | undefined,
+  p: CalcParams,
 ): SimResult {
+  // 前提の数値（試しに変えた値があればそれ）
+  const HOME_CHARGE_KW = p.homeKw;
+  const SAFE_SOC = p.publicFrom;
+  const PUBLIC_TARGET_SOC = p.publicTo;
   const acFull = acFullKwh(ev.whPerKm, ev.rangeKm); // 0→100% に入るコンセント側の量
   let soc = FULL_SOC;
   const daysOut: DayBattery[] = Array.from({ length: days }, (_, i) => ({
@@ -202,16 +220,16 @@ function simulate(
       const parts = splitByMonth(trip);
       // 運転全体で減る電池（ポイント）と購入電力量。月ごとの係数で足し合わせる
       let needSoc = 0;
-      for (const p of parts) {
-        const m = forceMonth ?? p.month;
-        const f = factor(m);
-        const drop = (p.km / (ev.rangeKm * f)) * 100;
-        const kwh = (p.km * ev.whPerKm) / f / 1000;
+      for (const part of parts) {
+        const m = forceMonth ?? part.month;
+        const f = factorWith(p, m);
+        const drop = (part.km / (ev.rangeKm * f)) * 100;
+        const kwh = (part.km * ev.whPerKm) / f / 1000;
         needSoc += drop;
         d.usedKwh += kwh;
-        const key = forceMonth ? m : p.ym;
-        const cur = months.get(key) ?? { ym: forceMonth ? 0 : p.ym, month: m, km: 0, kwh: 0, factor: f };
-        cur.km += p.km;
+        const key = forceMonth ? m : part.ym;
+        const cur = months.get(key) ?? { ym: forceMonth ? 0 : part.ym, month: m, km: 0, kwh: 0, factor: f };
+        cur.km += part.km;
         cur.kwh += kwh;
         months.set(key, cur);
       }
@@ -284,11 +302,12 @@ export function calcEv(
 ): EvResult {
   const ev = EVS[input.evKey] ?? EVS['n-one-e'];
   const gas = GASES[ev.rival] ?? Object.values(GASES)[0];
-  const fe = applyGasFe(input.gasKmPerL, input.gasFeKind, gas.kmPerL);
+  const p = input.calc ?? DEFAULT_CALC;
+  const fe = applyGasFe(input.gasKmPerL, input.gasFeKind, gas.kmPerL, p.gasReal);
   const homeCharge = input.homeEnv !== 'none';
   const start = jstMidnight(periodStart);
 
-  const normal = simulate(ev, trips, stops, homeCharge, start, days, until, input.forceMonth);
+  const normal = simulate(ev, trips, stops, homeCharge, start, days, until, input.forceMonth, p);
 
   const totalKm = trips.filter((t) => t.kind === 'car').reduce((s, t) => s + t.distanceKm, 0);
   // 走った分の購入電力量を、外で補った割合で外と家に分ける（家で充電できない人は全部外）
@@ -304,7 +323,7 @@ export function calcEv(
 
   // 外で充電する回数。家で充電できない人は、走って減った分をすべて外で入れる
   // （1回で 安心ライン20% → 80% まで入れるとして、ならした回数）
-  const publicCount = homeCharge ? normal.publicCharges : normal.usedSoc / (PUBLIC_TARGET_SOC - SAFE_SOC);
+  const publicCount = homeCharge ? normal.publicCharges : normal.usedSoc / (p.publicTo - p.publicFrom);
 
   // 結果の「○日間」は数えた日数（0日にはしない）
   const n = Math.max(1, countedDays);

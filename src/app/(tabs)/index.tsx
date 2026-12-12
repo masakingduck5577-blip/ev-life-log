@@ -10,6 +10,7 @@ import { RingCard } from '@/components/ring-card';
 import { InfoBox } from '@/components/info-box';
 import {
   BatterySection,
+  CalcLink,
   Co2Section,
   EvResultCard,
   MoreResultsSection,
@@ -31,8 +32,8 @@ export default function RecordScreen() {
   const progress = getProgress(snapshot, now);
   const result = useAnalysis();
   const openDevSettings = useHiddenTap(() => router.push('/dev'));
-  // 入力画面（はじめの入力と同じ画面）を、記録を続けたまま直す形で開く
-  const openSetup = () => router.push({ pathname: '/onboarding/setup', params: { edit: '1' } });
+  // 設定は、くわしい設定の画面で直す（戻ると記録タブ）
+  const openSettings = () => router.push('/settings');
   const { answers, carType } = snapshot;
   const ownEv = carType === 'ownEv';
   const a = result?.analysis;
@@ -56,8 +57,6 @@ export default function RecordScreen() {
       title="EVライフログ"
       tabs
       onTitlePress={openDevSettings}
-      backLabel="入力画面に戻る"
-      onBack={snapshot.ready && snapshot.onboarded ? openSetup : undefined}
       headerRight={snapshot.ready ? <RecordingBadge status={progress.status} /> : null}>
       {!snapshot.ready ? (
         <ThemedText color="sub">読み込んでいます</ThemedText>
@@ -75,7 +74,10 @@ export default function RecordScreen() {
           ) : null}
 
           {result && result.analysis.carTripCount > 0 ? (
-            ownEv ? <OwnCostSection result={result} /> : <EvResultCard result={result} />
+            <>
+              {ownEv ? <OwnCostSection result={result} /> : <EvResultCard result={result} />}
+              <CalcLink />
+            </>
           ) : (
             <InfoBox>車での移動が記録されると、ここに結果が出ます。</InfoBox>
           )}
@@ -107,7 +109,8 @@ export default function RecordScreen() {
         </>
       )}
 
-      <Button label="設定を変える" variant="secondary" onPress={openSetup} />
+      <Button label="設定を変える" variant="secondary" onPress={openSettings} />
+      <Button label="データの出典を確認する" variant="secondary" onPress={() => router.push('/data-sources')} />
       {snapshot.mode === 'device' && recording ? (
         <Button label="記録を止める" variant="secondary" onPress={() => void actions.stopDeviceRecording()} />
       ) : null}
