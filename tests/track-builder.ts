@@ -274,6 +274,14 @@ export type RideOptions = {
   brake?: number;
   /** 位置の誤差（m）の範囲 */
   acc?: [number, number];
+  /** 点の間隔（秒）の範囲。省くと5秒ごと（新幹線などで、点が30〜60秒おきにしか来ないとき） */
+  every?: [number, number];
+  /** 誤差の大きい点が混じる：[割合, 誤差 m] */
+  badAcc?: [number, number];
+  /** 止まっている間は点を出さない（iPhone は20m動かないと位置を知らせないため） */
+  quietStops?: boolean;
+  /** 位置が横にずれる点が混じる：[割合, ずれ m]（速い電車の中では、知らせる誤差より大きくずれることがある） */
+  drift?: [number, number];
 };
 
 export class Sim {
@@ -329,13 +337,16 @@ export class Sim {
     const inGap = (s: number) => (o.gaps ?? []).some(([a, b]) => s >= a && s <= b);
     const cruiseAt = (s: number) => (o.zones?.find(([a, b]) => s >= a && s < b)?.[2] ?? o.kmh) / 3.6;
     let s = 0, v = 0, last = -Infinity, si = 0;
+    const nextEvery = () => (o.every ? this.between(...o.every) * 1000 : 5000);
+    let every = nextEvery();
+    const accAt = () => (o.badAcc && this.rand() < o.badAcc[0] ? o.badAcc[1] : this.between(...acc));
     for (;;) {
       const [next, wait] = stops[si];
       const d = next - s;
       if (d <= 1 && v < 0.6) {
         if (si === stops.length - 1) break;
         for (let w = 0; w < wait; w += 15) {
-          if (!inGap(s)) this.push(path.pos(s, o.offset), 0, this.between(...acc));
+          if (!inGap(s) && !o.quietStops) this.push(path.pos(s, o.offset), 0, accAt());
           this.t += 15000;
         }
         last = this.t;
@@ -348,9 +359,11 @@ export class Sim {
       v = Math.max(v, 0.5);
       s = Math.min(next, s + v);
       this.t += 1000;
-      if (this.t - last >= 5000) {
-        if (!inGap(s)) this.push(path.pos(s, o.offset), v, this.between(...acc));
+      if (this.t - last >= every) {
+        const side = o.drift && this.rand() < o.drift[0] ? (this.rand() < 0.5 ? -1 : 1) * o.drift[1] * this.between(0.7, 1.2) : 0;
+        if (!inGap(s)) this.push(path.pos(s, (o.offset ?? 0) + side), v, accAt());
         last = this.t;
+        every = nextEvery();
       }
     }
     return this;

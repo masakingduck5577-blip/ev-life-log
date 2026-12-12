@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -6,7 +6,6 @@ import { formatTimes, HOME_MIN_PARK_MIN, TANK_L, type EvResult } from '@/analysi
 import { DEFAULT_CALC, MODEL_VERSION } from '@/analysis/model';
 import { Button } from '@/components/button';
 import { InfoBox } from '@/components/info-box';
-import { LinkRow } from '@/components/link-row';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { TrialForm } from '@/components/trial-form';
@@ -223,8 +222,6 @@ export default function CalcScreen() {
         <ThemedText type="note" color="sub">
           {`電費の補正と季節の係数は、萌芽チームが研究を参考に作った実証用の目安です（モデル ${MODEL_VERSION}）。国や Honda が決めた係数・宇都宮での実測・車の性能の保証ではありません。車の価格や電気の基本料金は含みません。`}
         </ThemedText>
-        <LinkRow title="データの出典" description="メーカー公表値・電力会社の料金・研究" onPress={() => router.push('/data-sources')} />
-        <LinkRow title="ガソリン代・電気料金を変更する" onPress={() => router.push('/prices')} />
       </Section>
     </Screen>
   );

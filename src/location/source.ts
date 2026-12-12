@@ -34,6 +34,8 @@ export type LocationSource = {
   stop(): Promise<void>;
   /** 位置の取得が動いているか（スマホ） */
   isRunning?(): Promise<boolean>;
+  /** 点が来ないときの見回り（スマホ：同じ場所に15分いたら待機にする・電池を見る）。アプリが前に出たときに呼ぶ */
+  tick?(): Promise<void>;
   /** 新しい点を受け取る。戻り値を呼ぶと受け取りをやめる。 */
   subscribe(listener: PointsListener): () => void;
 };

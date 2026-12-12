@@ -1,9 +1,9 @@
-import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider, useGlobalSearchParams, usePathname } from 'expo-router';
 import { type ReactNode } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TestDataBanner } from '@/components/test-data-banner';
+import { TestDataBanner, useBannerShown } from '@/components/test-data-banner';
 import { Colors, setTestPalette } from '@/constants/theme';
 // スマホでは、位置のバックグラウンドのタスクをここで登録する（画面を作る前に必要）
 import '@/location/source';
@@ -34,6 +34,9 @@ export default function RootLayout() {
                 contentStyle: { backgroundColor: Colors.bg },
                 // ブラウザでは画面の切り替えにアニメーションを付けない（途中で止まって見えないことがあるため）
                 animation: Platform.OS === 'web' ? 'none' : 'default',
+                // 左右のスワイプでは画面を移らない（戻るのは、どの画面にもある「戻る」から）
+                gestureEnabled: false,
+                fullScreenGestureEnabled: false,
               }}
             />
           </BelowBanner>
@@ -50,17 +53,29 @@ export default function RootLayout() {
 function Palette({ children }: { children: ReactNode }) {
   // 描くたびに色を決め直すので、React Compiler の覚えておく仕組みを使わない
   'use no memo';
-  const { mode, ready, entered } = useRecording();
-  const test = ready && entered && mode === 'test';
-  setTestPalette(test);
+  const { mode, ready } = useRecording();
+  const pathname = usePathname();
+  const { trial, edit } = useGlobalSearchParams<{ trial?: string; edit?: string }>();
+  setTestPalette(paletteFor(pathname, trial === '1', edit === '1', ready && mode === 'test'));
   return <ThemeProvider value={navTheme()}>{children}</ThemeProvider>;
+}
+
+/**
+ * 画面ごとの色：
+ * - はじめの画面（/onboarding）は、いつも紺
+ * - 「あなたの車」（/onboarding/setup）は、「お試しで見る」から来たら赤ピンク、「はじめる」からは紺（記録タブの「設定を変える」からは記録の種類どおり）
+ * - そのほかの画面は、記録の種類どおり（テストデータなら赤ピンク）
+ */
+function paletteFor(pathname: string, trial: boolean, edit: boolean, testData: boolean): boolean {
+  if (pathname === '/onboarding') return false;
+  if (pathname === '/onboarding/setup') return edit ? testData : trial;
+  return testData;
 }
 
 /** 帯が上の余白（ノッチ）を使うので、その下の画面には上の余白を足さない */
 function BelowBanner({ children }: { children: ReactNode }) {
-  const { mode, ready, entered } = useRecording();
   const insets = useSafeAreaInsets();
-  const bannerShown = ready && entered && mode === 'test';
+  const bannerShown = useBannerShown();
   return (
     <View style={styles.content}>
       <SafeAreaInsetsContext.Provider value={bannerShown ? { ...insets, top: 0 } : insets}>

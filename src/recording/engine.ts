@@ -244,6 +244,8 @@ class RecordingEngine {
         renewSession();
         return;
       }
+      // 点が来ないときの見回り：同じ場所に15分いたら待機にする・電池を見る（src/recording/power-mode.ts）
+      await this.source?.tick?.().catch(() => undefined);
       await markAlive([Date.now()], source);
       await this.loadAliveMarks();
     } catch {

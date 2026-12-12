@@ -29,6 +29,7 @@ const BASE = {
   ok: '#13804B',
   okTint: '#E5F5EC',
   hondaCharge: '#CC0000', // Honda Charge の「H」の印だけ
+  safeLine: '#D93A3A', // 相談メモのグラフの「安心ライン20%」の点線だけ
   stopped: '#B3261E', // 記録を止めているときの「記録停止中」だけ（白い背景とのコントラスト 6:1 以上）
 };
 

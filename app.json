@@ -49,7 +49,16 @@
       "expo-sqlite",
       "./plugins/with-no-push-entitlement",
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-sharing",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": false,
+          "savePhotosPermission": "相談メモの画像を写真に保存するために使います。",
+          "granularPermissions": ["photo"]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

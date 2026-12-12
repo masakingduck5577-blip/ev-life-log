@@ -1,50 +1,44 @@
-import Constants from 'expo-constants';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { formatTimes } from '@/analysis/ev';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { InfoBox } from '@/components/info-box';
-import { Screen, Section } from '@/components/screen';
+import { MemoA4 } from '@/components/memo-a4';
+import { AsksCard, CostCard, DailyChart, HomeChargeCard, NoteCard, UsedValuesCard } from '@/components/memo-parts';
+import { RingCard } from '@/components/ring-card';
+import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
-import { formatDate, formatKm, formatMan, formatYen } from '@/lib/format';
-import { buildShareText } from '@/lib/share-summary';
-import { useRecording } from '@/recording/recording-context';
-import { usingTrial } from '@/recording/settings';
+import { A4, CAN_SHARE, captureA4, saveA4, shareA4 } from '@/lib/a4-image';
+import { buildMemoData, periodText, type MemoState } from '@/lib/memo-data';
+import { getProgress, useNow, useRecording } from '@/recording/recording-context';
 import { useAnalysis } from '@/recording/use-analysis';
-import { useSimulatorUrl } from '@/recording/use-simulator-url';
 import { getStore } from '@/storage/store';
 
-const ASKS = [
-  { id: 'subsidy', label: '補助金の申請のしかた' },
-  { id: 'charger', label: '自宅の充電設備（工事・費用）' },
-  { id: 'trial', label: '試乗・EVレンタカーで試したい' },
-  { id: 'tradein', label: '今の車の下取り' },
-  { id: 'plan', label: '電気料金のプラン' },
-  { id: 'winter', label: '冬の電池の減り方' },
-];
-
-type MemoState = { asks: Record<string, boolean>; note: string };
 const MEMO_KEY = 'memo';
-const HOME_LABEL = { have: 'できる（設備あり）', install: '設備を付ければできる', none: 'できない' } as const;
 
-/** 相談メモのタブ：結果を1枚にまとめて、販売店で見せる */
+type Phase = { kind: 'idle' } | { kind: 'making' } | { kind: 'preview'; uri: string };
+
+/**
+ * 相談メモのタブ：記録の結果を1画面にまとめる（①計測 ②毎日の距離と電池 ③家での充電 ④燃料代 ⑤気になること ⑥メモ ⑦計算に使った値）。
+ * 「共有」で A4 縦1枚の画像を作って見せ、もう一度「保存」を押したときだけ写真に保存する（自動では送らない）。
+ */
 export default function MemoScreen() {
+  const snapshot = useRecording();
+  const { carType, settings, mode, scenarioId } = snapshot;
+  const now = useNow(snapshot.clock);
+  const progress = getProgress(snapshot, now);
   const result = useAnalysis();
-  const { startedAt, carType, settings } = useRecording();
-  const simUrl = useSimulatorUrl('cost');
   const [memo, setMemo] = useState<MemoState>({ asks: {}, note: '' });
-  // 共有：まず見本を見せ、本人が押したときだけ共有の画面を開く（自動では送らない）
-  const [preview, setPreview] = useState(false);
-  const [shareMsg, setShareMsg] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  const [msg, setMsg] = useState<string | null>(null);
+  const a4Ref = useRef<ComponentRef<typeof View>>(null);
 
   useEffect(() => {
     void getStore()
       .getSetting<MemoState>(MEMO_KEY)
-      .then((m) => m && setMemo(m));
+      .then((m) => m && setMemo({ asks: m.asks ?? {}, note: m.note ?? '' }));
   }, []);
   const save = (next: MemoState) => {
     setMemo(next);
@@ -52,217 +46,189 @@ export default function MemoScreen() {
   };
 
   const a = result?.analysis;
-  const ev = a?.ev;
   const ownEv = carType === 'ownEv';
-  const shareText =
-    result && a && a.carTripCount > 0
-      ? buildShareText({
-          analysis: a,
-          evInput: result.evInput,
-          ownEv,
-          ownCostYen: ownEv ? result.own.totalYen : null,
-          asks: ASKS.filter((q) => memo.asks[q.id]).map((q) => q.label),
-          note: memo.note,
-          trial: usingTrial(settings),
-          appVersion: Constants.expoConfig?.version ?? '不明',
-        })
-      : null;
-  const openShare = async () => {
-    if (!shareText) return;
-    setShareMsg(null);
+  const m = result && a && a.carTripCount > 0 ? buildMemoData({ analysis: a, settings, ownEv, own: ownEv ? result.own : null }) : null;
+  const seenKey = mode === 'test' ? `test-${scenarioId}` : 'device';
+
+  // 画像を作る：画面に出さない A4 を描いてから、少し待って画像にする
+  const make = () => {
+    if (!m) return;
+    setMsg(null);
+    setPhase({ kind: 'making' });
+  };
+  useEffect(() => {
+    if (phase.kind !== 'making') return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      void captureA4(a4Ref)
+        .then((uri) => !cancelled && setPhase({ kind: 'preview', uri }))
+        .catch(() => {
+          if (cancelled) return;
+          setPhase({ kind: 'idle' });
+          setMsg('画像を作れませんでした。もう一度お試しください。');
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [phase.kind]);
+
+  const onSave = async (uri: string) => {
     try {
-      // ブラウザで共有の画面がないときは、文をコピーする
-      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && !navigator.share) {
-        await navigator.clipboard.writeText(shareText);
-        setShareMsg('このブラウザには共有の画面がないので、文をコピーしました。メールなどに貼り付けて送れます。');
-        return;
-      }
-      await Share.share({ message: shareText, title: 'EVライフログ 結果のまとめ' });
+      setMsg(await saveA4(uri));
     } catch {
-      setShareMsg('共有の画面を開けませんでした。');
+      setMsg('保存できませんでした。');
     }
+  };
+  const onShare = async (uri: string) => {
+    try {
+      await shareA4(uri);
+    } catch {
+      setMsg('共有の画面を開けませんでした。');
+    }
+  };
+  const close = () => {
+    setMsg(null);
+    setPhase({ kind: 'idle' });
   };
 
   return (
-    <Screen title="相談メモ" tabs lead="記録の結果を1枚にまとめました。お店でスタッフに見せられます。">
-      {!a || !ev || a.carTripCount === 0 ? (
-        <InfoBox>記録が進むと、ここに結果がまとまります。</InfoBox>
-      ) : (
-        <View style={styles.sheet} nativeID="memo-sheet">
-          <ThemedText type="heading" color="navy">
-            EV相談メモ
-          </ThemedText>
-          <ThemedText type="note" color="sub">
-            {startedAt != null ? `${formatDate(startedAt)}から${ev.days}日間の記録` : ''}・位置や通った道は入っていません
-          </ThemedText>
-          <Line label={ownEv ? '乗っているEV' : '検討中のEV'} value={ev.ev.name} />
-          {!ownEv ? <Line label="判定" value={ev.verdict.text} strong /> : null}
-          <Line label={`${ev.days}日間に走った距離`} value={`${formatKm(a.carKm)}（運転 ${a.carTripCount}回・1年で約${formatNumberKm(ev.yearKm)}）`} />
-          <Line
-            label="EVのバッテリー残量（最も減ったとき）"
-            value={`${Math.round(ev.normal.minSoc)}%`}
-          />
-          <Line label="自宅で充電" value={HOME_LABEL[settings.homeEnv]} />
-          {settings.homeEnv === 'none' ? (
-            <Line label="外での充電" value={`${ev.days}日間で約${formatTimes(ev.publicCount)}`} />
-          ) : null}
-          {ownEv && result ? (
-            <Line label="あなたの充電代" value={`${ev.days}日間で ${formatYen(result.own.totalYen)}（1kmあたり ${result.own.perKmYen.toFixed(1)}円）`} strong />
-          ) : (
-            <Line
-              label={`燃料代（${ev.days}日間）`}
-              value={`ガソリン ${formatYen(ev.cost.gas)} → 電気 ${formatYen(ev.cost.ev)}`}
-              strong
-            />
-          )}
-          {!ownEv ? (
-            <Line label="国の補助金" value={`${formatMan(ev.ev.subsidy)}（2027年1月以降の登録は${formatMan(ev.ev.subsidy2027)}）`} />
-          ) : null}
-
-          <ThemedText type="bold" style={{ marginTop: Spacing.two }}>
-            聞きたいこと
-          </ThemedText>
-          <View style={{ gap: Spacing.one }}>
-            {ASKS.map((q) => {
-              const on = !!memo.asks[q.id];
-              return (
-                <Pressable
-                  key={q.id}
-                  role="checkbox"
-                  aria-checked={on}
-                  onPress={() => save({ ...memo, asks: { ...memo.asks, [q.id]: !on } })}
-                  style={[styles.ask, on && styles.askOn]}>
-                  <View style={[styles.box, on && styles.boxOn]}>
-                    {on ? <Icon sf="checkmark" md="check" size={16} color={Colors.onEv} /> : null}
-                  </View>
-                  <ThemedText>{q.label}</ThemedText>
-                </Pressable>
-              );
-            })}
-          </View>
-          <TextInput
-            value={memo.note}
-            onChangeText={(note) => save({ ...memo, note })}
-            placeholder="ほかに聞きたいこと・メモ"
-            placeholderTextColor={Colors.sub}
-            multiline
-            aria-label="ほかに聞きたいこと・メモ"
-            style={styles.note}
-          />
-        </View>
-      )}
-
-      <Section title="お店で見せる">
-        {Platform.OS === 'web' ? (
-          <Button label="印刷・PDFで保存" onPress={() => window.print()} />
-        ) : null}
-        <Button label="Web版シミュレーターで詳しく見る" variant="secondary" onPress={() => void Linking.openURL(simUrl)} />
-        <Button label="計算のしかたを見る" variant="secondary" onPress={() => router.push('/calc')} />
-      </Section>
-
-      {shareText ? (
-        <Section title="結果を共有する" icon={{ sf: 'square.and.arrow.up', md: 'share' }}>
-          <ThemedText color="sub">メールやメッセージで、結果のまとめを送れます。送る前に中身を確かめられます。</ThemedText>
-          {!preview ? (
-            <Button label="結果を共有する" onPress={() => setPreview(true)} />
-          ) : (
-            <>
-              <InfoBox title="位置や通った道は含まれません">
-                送るのは、下の文だけです（集計した数字と、聞きたいこと・メモ）。
-              </InfoBox>
-              <ThemedText type="bold">送る内容の見本</ThemedText>
-              <View style={styles.preview}>
-                <ThemedText type="note" selectable>
-                  {shareText}
-                </ThemedText>
-              </View>
-              <ThemedText type="note" color="sub">
-                最後の「#EVLL」の行は、集計に使う1行です。
+    <View style={{ flex: 1 }}>
+      <Screen
+        title="相談メモ"
+        tabs
+        headerRight={
+          m ? (
+            <Pressable
+              role="button"
+              aria-label="共有（A4の画像を作る）"
+              onPress={make}
+              hitSlop={6}
+              style={({ pressed }) => [styles.headBtn, pressed && { opacity: 0.7 }]}>
+              <Icon sf="square.and.arrow.up" md="ios_share" size={20} color={Colors.ev} />
+              <ThemedText type="bold" style={{ color: Colors.ev }}>
+                共有
               </ThemedText>
-              <Button label="共有の画面を開く" onPress={() => void openShare()} />
-              <Button label="やめる" variant="secondary" onPress={() => setPreview(false)} />
-              {shareMsg ? (
+            </Pressable>
+          ) : null
+        }>
+        {!m ? (
+          <InfoBox>記録が進むと、ここに結果がまとまります。</InfoBox>
+        ) : (
+          <>
+            <RingCard days={progress.days} km={m.km} trips={m.trips} seenKey={seenKey} period={periodText(m)} />
+            <DailyChart daily={m.daily} />
+            <HomeChargeCard m={m} />
+            <CostCard m={m} />
+            <AsksCard memo={memo} onToggle={(id) => save({ ...memo, asks: { ...memo.asks, [id]: !memo.asks[id] } })} />
+            <NoteCard note={memo.note} onChange={(note) => save({ ...memo, note })} />
+            <UsedValuesCard m={m} />
+            <Button
+              label={phase.kind === 'making' ? '画像を作っています' : '結果を共有する（A4の画像）'}
+              disabled={phase.kind === 'making'}
+              onPress={make}
+            />
+            <ThemedText type="note" color="sub" style={{ textAlign: 'center' }}>
+              位置や通った道は、共有する画像に入りません
+            </ThemedText>
+            {msg && phase.kind !== 'preview' ? (
+              <ThemedText type="note" role="status">
+                {msg}
+              </ThemedText>
+            ) : null}
+          </>
+        )}
+      </Screen>
+
+      {/* 画像にするための A4（画面の外に置く。作るときだけ描く） */}
+      {m && phase.kind === 'making' ? (
+        <View pointerEvents="none" style={styles.offscreen} aria-hidden>
+          <MemoA4 ref={a4Ref} m={m} memo={memo} ringDays={progress.days} createdAt={now} />
+        </View>
+      ) : null}
+
+      {/* 作った画像を見せる。もう一度「保存」を押したときだけ保存する */}
+      <Modal visible={phase.kind === 'preview'} animationType="slide" onRequestClose={close}>
+        {phase.kind === 'preview' ? (
+          <View style={styles.modal}>
+            <View style={styles.modalHead}>
+              <ThemedText type="heading">相談メモの画像（A4）</ThemedText>
+              <Pressable role="button" aria-label="閉じる" onPress={close} hitSlop={6} style={styles.headBtn}>
+                <Icon sf="xmark" md="close" size={22} color={Colors.ev} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={styles.modalBody}>
+              <Image source={{ uri: phase.uri }} style={styles.image} resizeMode="contain" accessibilityLabel="相談メモの画像" />
+              <ThemedText type="note" color="sub">
+                位置や通った道は、この画像に入っていません。
+              </ThemedText>
+            </ScrollView>
+            <View style={styles.modalFoot}>
+              {msg ? (
                 <ThemedText type="note" role="status">
-                  {shareMsg}
+                  {msg}
                 </ThemedText>
               ) : null}
-            </>
-          )}
-        </Section>
-      ) : null}
-    </Screen>
-  );
-}
-
-const formatNumberKm = (km: number) => `${(Math.round(km / 100) * 100).toLocaleString('ja-JP')}km`;
-
-function Line({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  return (
-    <View style={styles.line}>
-      <ThemedText type="note" color="sub">
-        {label}
-      </ThemedText>
-      <ThemedText type={strong ? 'bold' : 'default'}>{value}</ThemedText>
+              <Button label={Platform.OS === 'web' ? '保存（新しいタブで開く）' : '保存'} onPress={() => void onSave(phase.uri)} />
+              {CAN_SHARE ? <Button label="共有" variant="secondary" onPress={() => void onShare(phase.uri)} /> : null}
+              <Button label="閉じる" variant="secondary" onPress={close} />
+            </View>
+          </View>
+        ) : null}
+      </Modal>
     </View>
   );
 }
 
 const styles = themed(() =>
   StyleSheet.create({
-    sheet: {
-      backgroundColor: Colors.panel,
-      borderWidth: 1,
-      borderColor: Colors.line,
-      borderRadius: Radius.md,
-      padding: Spacing.three,
-      gap: Spacing.two,
-    },
-    line: {
-      gap: Spacing.half,
-      paddingBottom: Spacing.two,
-      borderBottomWidth: 1,
-      borderColor: Colors.line,
-    },
-    ask: {
+    headBtn: {
       minHeight: MinTouch,
+      minWidth: MinTouch,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: Spacing.two,
-      paddingHorizontal: Spacing.two,
-      borderRadius: Radius.sm,
-    },
-    askOn: {
-      backgroundColor: Colors.evTint,
-    },
-    box: {
-      width: 22,
-      height: 22,
-      borderRadius: 4,
-      borderWidth: 2,
-      borderColor: Colors.sub,
-      alignItems: 'center',
       justifyContent: 'center',
+      gap: Spacing.one,
+      paddingHorizontal: Spacing.two,
     },
-    boxOn: {
-      backgroundColor: Colors.ev,
-      borderColor: Colors.ev,
-    },
-    preview: {
-      borderWidth: 1,
-      borderColor: Colors.line,
-      borderRadius: Radius.sm,
-      padding: Spacing.three,
+    offscreen: Platform.select({
+      // ブラウザ：画面の後ろに置く（html2canvas は重なりに関係なく、その部品だけを描く）
+      web: { position: 'fixed' as 'absolute', left: 0, top: 0, zIndex: -1, width: A4.width, height: A4.height },
+      default: { position: 'absolute', left: -A4.width * 3, top: 0, width: A4.width, height: A4.height },
+    }),
+    modal: {
+      flex: 1,
       backgroundColor: Colors.bg,
+      paddingTop: Platform.OS === 'ios' ? 56 : Spacing.three,
     },
-    note: {
-      minHeight: 88,
+    modalHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: Spacing.three,
+    },
+    modalBody: {
+      padding: Spacing.three,
+      gap: Spacing.two,
+      alignItems: 'center',
+    },
+    image: {
+      width: '100%',
+      maxWidth: 560,
+      aspectRatio: A4.width / A4.height,
+      borderRadius: Radius.sm,
       borderWidth: 1,
       borderColor: Colors.line,
-      borderRadius: Radius.sm,
+      backgroundColor: '#FFFFFF',
+    },
+    modalFoot: {
+      gap: Spacing.two,
       padding: Spacing.three,
-      fontSize: 16,
-      color: Colors.ink,
-      textAlignVertical: 'top',
+      paddingBottom: Spacing.five,
+      borderTopWidth: 1,
+      borderColor: Colors.line,
+      backgroundColor: Colors.panel,
     },
   }),
 );

@@ -27,6 +27,8 @@ type Props = {
   /** 前に開いたときの日数を覚えておく名前（データの組ごと） */
   seenKey: string;
   size?: number;
+  /** 伸びる動きをつけない（画像にするとき） */
+  still?: boolean;
 };
 
 /**
@@ -35,8 +37,9 @@ type Props = {
  * react-native-svg では円に沿ったグラデーションが使えないので、短い円弧を並べて色を少しずつ変える。
  * 開いたとき、前に開いたときの長さから今の長さまで伸びる（「視差効果を減らす」がオンなら動かさない）。
  */
-export function DayRing({ days, seenKey, size = 132 }: Props) {
-  const fill = useGrowingFill(Math.min(days, FULL_DAYS), seenKey);
+export function DayRing({ days, seenKey, size = 132, still }: Props) {
+  const grown = useGrowingFill(Math.min(days, FULL_DAYS), seenKey);
+  const fill = still ? Math.min(days, FULL_DAYS) : grown;
   const w = 14;
   const r = (size - w) / 2;
   const c = size / 2;

@@ -6,14 +6,40 @@ import { DayRing } from './day-ring';
 import { ThemedText } from './themed-text';
 
 /** リングのカード：左に日数のリング、右に走った距離と運転の回数（見本 v5） */
-export function RingCard({ days, km, trips, seenKey }: { days: number; km: number; trips: number; seenKey: string }) {
+export function RingCard({
+  days,
+  km,
+  trips,
+  seenKey,
+  period,
+  still,
+  style,
+}: {
+  days: number;
+  km: number;
+  trips: number;
+  seenKey: string;
+  /** 下に出す期間（相談メモ） */
+  period?: string;
+  /** 伸びる動きをつけない（画像にするとき） */
+  still?: boolean;
+  style?: object;
+}) {
   return (
-    <View style={styles.card}>
-      <DayRing days={days} seenKey={seenKey} />
+    <View style={[styles.card, style]}>
+      <DayRing days={days} seenKey={seenKey} still={still} size={still ? 116 : undefined} />
       <View style={styles.right}>
         <Row label="走った距離" value={String(Math.round(km))} unit="km" />
         <View style={styles.divider} />
         <Row label="運転の回数" value={String(trips)} unit="回" />
+        {period ? (
+          <>
+            <View style={styles.divider} />
+            <ThemedText type="note" color="sub" style={{ paddingTop: Spacing.two }}>
+              {period}
+            </ThemedText>
+          </>
+        ) : null}
       </View>
     </View>
   );

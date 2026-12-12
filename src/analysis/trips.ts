@@ -24,6 +24,11 @@
  *   電車との間で乗り換えていなければ（2分以上止まる・1分以上歩く）電車に含める（駅まで車で来た所は車のまま）
  * - 線路から60m以内が7割以上で、駅に3回以上止まり、止まった所の75%以上が駅の区間も電車（GPS がずれる都心）
  * - 速さが「続いた」とみなすのは、点のすき間が15秒以内のときだけ
+ * - 点が飛び飛びでも新幹線と分かるように：誤差50m以内の点どうしで、間が5分以内・1km以上離れた2点の平均の速さが
+ *   時速150km以上なら新幹線の証拠にする（新幹線の線路の上なら時速90km以上）
+ * 駅での乗り換え：運転の区間の中に、駅から300m以内で1分以上歩いた（0.4〜2.5m/s）か、2分以上ほとんど動かなかった所があれば、
+ *   そこで分けてそれぞれ判断する。分けてもどこにも電車がなければ、分けずに元の1つの区間に戻す（駅前の渋滞で運転を切らない）。
+ *   分けた部分ごとに迷った移動として聞く（1つの質問に車と電車が混ざらない）
  * 自転車など：時速35km以上が30秒以上続かなかった区間は、車ではない
  *
  * 車ではないと判断した移動は計算に入れず、理由を出す。本人が「車だった」に直せる
@@ -102,6 +107,23 @@ const SHORT_RANGE_M = 3000;
 const LOCAL_STATION_SHARE = 0.75;
 /** 地下鉄：点の間がこれ以上飛んでいれば、地下で位置が取れなかった所とみなす（m）。車は5秒ごとに数十m */
 const SUBWAY_JUMP_M = 300;
+/** 飛び飛びの点で速さを見るとき：2点の間の時間の上限・距離の下限（短い間だと位置の誤差で速く見えるため） */
+const SPARSE_MAX_GAP_MS = 5 * 60 * 1000;
+const SPARSE_MIN_M = 1000;
+/** 飛び飛びの点で速さを見るとき、使う点の誤差の上限（m） */
+const SPARSE_MAX_ACC_M = 50;
+/** 駅での乗り換えを探す、駅からの距離（m） */
+const TRANSFER_STATION_M = 300;
+/** 歩きの速さの上限（m/s）。これより遅い点の続きを、駅での乗り換えの候補にする */
+const WALK_MAX_SPEED = 2.5;
+/**
+ * （あとで決める。今は使わない）電車に乗り換える直前の区間だけ、車と認める条件を時速25kmが30秒に緩める。
+ * 駅前は道が混んでいて、時速35kmが30秒続かないことがあるため
+ */
+const PRE_TRAIN_RELAX = false;
+const PRE_TRAIN_CAR_SPEED = 25 / 3.6;
+const PRE_TRAIN_SUSTAIN_MS = 30 * 1000;
+
 /** 同じ場所とみなす広さ（m）。この中に15分いたら運転を終える */
 const STAY_RADIUS_M = 150;
 
@@ -278,7 +300,7 @@ export function detectTrips(
   const track = toTrack(allPoints);
   const trips: Trip[] = [];
   for (const [s, e] of findDriveRanges(track)) {
-    for (const piece of classifyRange(track, s, e)) {
+    for (const piece of classifyWithTransfers(track, s, e)) {
       const trip = makeTrip(track, piece.s, piece.e, piece.kind, piece.reason, answers, piece.unsure);
       if (trip) trips.push(trip);
     }
@@ -288,6 +310,53 @@ export function detectTrips(
 
 /** unsure：迷った（車と判断したが、線路の上を長く通った） */
 type Piece = { s: number; e: number; kind: TripKind; reason: string | null; unsure?: boolean };
+
+/**
+ * 駅での乗り換えで分けてから判断する。分けた部分のどこにも電車がなければ、分けずに元の1つの区間で判断する
+ * （駅前の渋滞や、駅の近くの信号待ちで運転を切らないため）
+ */
+export function classifyWithTransfers(track: Track, s: number, e: number): Piece[] {
+  const cuts = findStationTransfers(track, s, e);
+  if (!cuts.length) return classifyRange(track, s, e);
+  const parts: [number, number][] = [];
+  let cur = s;
+  for (const [a, b] of cuts) {
+    if (a - 1 > cur) parts.push([cur, a - 1]);
+    cur = b + 1;
+  }
+  if (e > cur) parts.push([cur, e]);
+  const pieces = parts.flatMap(([a, b]) => classifyRange(track, a, b));
+  if (!pieces.some((p) => p.kind === 'train')) return classifyRange(track, s, e);
+  if (PRE_TRAIN_RELAX) {
+    // 電車の直前の「車ではない」区間は、時速25kmが30秒続いていれば車にする（今は使わない）
+    for (let i = 0; i + 1 < pieces.length; i++) {
+      const p = pieces[i];
+      if (p.kind === 'other' && pieces[i + 1].kind === 'train' && sustained(track, p.s, p.e, PRE_TRAIN_CAR_SPEED, PRE_TRAIN_SUSTAIN_MS)) {
+        pieces[i] = { ...p, kind: 'car', reason: null };
+      }
+    }
+  }
+  return pieces;
+}
+
+/** 駅（300m以内）で乗り換えた所：歩きの速さより遅い点の続きで、1分以上歩いたか、2分以上ほとんど動かなかった所（点の番号の範囲） */
+function findStationTransfers(track: Track, s: number, e: number): [number, number][] {
+  const { points, sp } = track;
+  const out: [number, number][] = [];
+  const slowAtStation = (k: number) => sp[k] < WALK_MAX_SPEED && stationDistanceM(points[k]) <= TRANSFER_STATION_M;
+  let k = s + 1;
+  while (k < e) {
+    if (!slowAtStation(k)) {
+      k++;
+      continue;
+    }
+    let j = k;
+    while (j + 1 < e && slowAtStation(j + 1)) j++;
+    if (hasTransfer(track, k - 1, j + 1)) out.push([k, j]);
+    k = j + 1;
+  }
+  return out;
+}
 
 /** 1回の運転を、電車の区間と車（または車ではない）の区間に分ける。順番は 新幹線・電車・LRT → 自転車など */
 export function classifyRange(track: Track, s: number, e: number): Piece[] {
@@ -493,7 +562,7 @@ function judgeRailRange(track: Track, s: number, e: number, rangeLen = Infinity)
   const majority = (f: (h: (typeof near)[number]) => boolean) => near.filter(f).length > near.length / 2;
   const onStreet = majority((h) => h.onStreet);
   const tram = majority((h) => h.kind === 'tram' || h.kind === 'light_rail');
-  const shinkansen = sustained(track, s, e, SHINKANSEN_SPEED, SUSTAIN_MS);
+  const shinkansen = sustained(track, s, e, SHINKANSEN_SPEED, SUSTAIN_MS) || sparseFast(track, s, e, SHINKANSEN_SPEED) != null;
   // LRT：道路の上の区間で、時速50km以上が30秒以上続いていれば車（道路の上の LRT は時速40kmまで）
   if (!shinkansen && onStreet && sustained(track, s, e, LRT_CAR_SPEED, SUSTAIN_MS)) return null;
   const len = lengthM(track, s, e);
@@ -501,7 +570,8 @@ function judgeRailRange(track: Track, s: number, e: number, rangeLen = Infinity)
   const strictRatio = pts.filter((q) => railHit(q)).length / pts.length;
   const highspeedLine = majority((h) => h.highspeed);
   // 新幹線の線路の上で、時速90km以上が30秒以上（東京〜大宮のように150kmを出さない区間。側道の車は90kmを出さない）
-  const shinkansenLine = highspeedLine && sustained(track, s, e, HS_LINE_SPEED, SUSTAIN_MS);
+  const shinkansenLine =
+    highspeedLine && (sustained(track, s, e, HS_LINE_SPEED, SUSTAIN_MS) || sparseFast(track, s, e, HS_LINE_SPEED, true) != null);
   let ok = shinkansen || shinkansenLine;
   if (!ok) {
     const ev = stopEvidence(track, s, e);
@@ -542,14 +612,46 @@ function judgeRailRange(track: Track, s: number, e: number, rangeLen = Infinity)
   return { s, e, reason };
 }
 
-/** 時速150km以上が30秒以上続いた区間を、前後の動いている間（時速15km以上）まで広げたもの */
+/**
+ * 飛び飛びの点での速さの証拠：誤差50m以内の点どうしで、間が5分以内・1km以上離れた2点の平均の速さが speed 以上。
+ * onHs なら、2点とも新幹線の線路の上のときだけ数える。証拠になった最初と最後の点の番号を返す
+ */
+function sparseFast(track: Track, s: number, e: number, speed: number, onHs = false): [number, number] | null {
+  const { points, ms } = track;
+  const good = (p: LocationPoint) => p.accuracy <= SPARSE_MAX_ACC_M && (!onHs || railHit(p, true)?.highspeed === true);
+  let first = -1;
+  let last = -1;
+  let prev = -1;
+  for (let k = s; k <= e; k++) {
+    if (!good(points[k])) continue;
+    if (prev >= 0) {
+      const dt = ms[k] - ms[prev];
+      const d = distanceM(points[prev], points[k]);
+      if (dt > 0 && dt <= SPARSE_MAX_GAP_MS && d >= SPARSE_MIN_M && d / (dt / 1000) >= speed) {
+        if (first < 0) first = prev;
+        last = k;
+      }
+    }
+    prev = k;
+  }
+  return first >= 0 ? [first, last] : null;
+}
+
+/** 時速150km以上が30秒以上続いた区間（または飛び飛びの点で時速150km以上だった区間）を、前後の動いている間（時速15km以上）まで広げたもの */
 function shinkansenRange(track: Track, s: number, e: number): [number, number] | null {
-  if (!sustained(track, s, e, SHINKANSEN_SPEED, SUSTAIN_MS)) return null;
   const { sp, ms } = track;
-  let a = s;
-  while (a <= e && sp[a] < SHINKANSEN_SPEED) a++;
-  let b = e;
-  while (b >= s && sp[b] < SHINKANSEN_SPEED) b--;
+  let a: number;
+  let b: number;
+  if (sustained(track, s, e, SHINKANSEN_SPEED, SUSTAIN_MS)) {
+    a = s;
+    while (a <= e && sp[a] < SHINKANSEN_SPEED) a++;
+    b = e;
+    while (b >= s && sp[b] < SHINKANSEN_SPEED) b--;
+  } else {
+    const sparse = sparseFast(track, s, e, SHINKANSEN_SPEED);
+    if (!sparse) return null;
+    [a, b] = sparse;
+  }
   while (a > s && sp[a - 1] >= DRIVE_SPEED && ms[a] - ms[a - 1] < BACKTRACK_GAP_MS) a--;
   while (b < e && sp[b + 1] >= DRIVE_SPEED && ms[b + 1] - ms[b] < BACKTRACK_GAP_MS) b++;
   return [a, b];

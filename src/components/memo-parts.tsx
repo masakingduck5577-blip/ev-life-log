@@ -1,0 +1,584 @@
+/**
+ * 相談メモの部品。タブの画面（a4 なし）と A4 の画像（a4）で同じものを使う。
+ * A4 は 794px 幅の紙に2列で並べるので、文字を少し小さくする（画面では本文16px・注記14px以上）。
+ */
+import { useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import Svg, { Circle, Line, Path, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+
+import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
+import { formatNumber, formatShortDate, formatYen, roundYen } from '@/lib/format';
+import { ASKS, type MemoData, type MemoState } from '@/lib/memo-data';
+
+import { Icon } from './icon';
+import { ThemedText } from './themed-text';
+
+const SVG_FONT = 'sans-serif';
+
+/** チェックの印（線）。画像にするときも崩れないよう、文字のアイコンではなく SVG で描く */
+function Check({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** 枠（見出しつき） */
+export function MemoCard({ title, badge, a4, children, style }: { title?: string; badge?: string; a4?: boolean; children: ReactNode; style?: object }) {
+  return (
+    <View style={[styles.card, a4 && styles.cardA4, style]}>
+      {title ? (
+        <View style={styles.cardHead}>
+          <ThemedText type="heading" style={a4 ? { fontSize: 15, lineHeight: 22 } : undefined}>
+            {title}
+          </ThemedText>
+          {badge ? (
+            <View style={styles.badge}>
+              <ThemedText type="note" style={[styles.badgeText, a4 && { fontSize: 11, lineHeight: 16 }]}>
+                {badge}
+              </ThemedText>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+/* ---------- ② 毎日の距離と電池 ---------- */
+
+/** 目盛りのきりのよい最大値（10・20・50・100…） */
+function niceMax(v: number): number {
+  const x = Math.max(10, v * 1.15);
+  const p = 10 ** Math.floor(Math.log10(x));
+  // 真ん中の目盛りも整数になるよう、偶数の倍だけ使う
+  for (const m of [1, 2, 3, 4, 5, 6, 8, 10]) if (m * p >= x) return m * p;
+  return 10 * p;
+}
+
+const PAD_L = 34;
+const PAD_R = 42;
+const PAD_T = 14;
+const PAD_B = 28;
+/** 画面で1日に使う幅（これより狭くなるときは横にスクロール） */
+const APP_DAY_W = 64;
+
+function Chart({ daily, width, height, a4 }: { daily: MemoData['daily']; width: number; height: number; a4?: boolean }) {
+  const n = Math.max(1, daily.length);
+  const plotW = width - PAD_L - PAD_R;
+  const plotH = height - PAD_T - PAD_B;
+  const kmMax = niceMax(Math.max(0, ...daily.map((d) => d.km)));
+  const slot = plotW / n;
+  const barW = Math.min(slot * 0.55, 64);
+  const yKm = (km: number) => PAD_T + plotH * (1 - km / kmMax);
+  const yPct = (p: number) => PAD_T + plotH * (1 - p / 100);
+  const cx = (i: number) => PAD_L + slot * (i + 0.5);
+  const font = a4 ? 11 : 13;
+  const socPts = daily.map((d, i) => (d.minSoc != null ? `${cx(i)},${yPct(d.minSoc)}` : null)).filter((p): p is string => p != null);
+  return (
+    <Svg width={width} height={height}>
+      {[0, 0.5, 1].map((f) => (
+        <Line key={f} x1={PAD_L} x2={width - PAD_R} y1={PAD_T + plotH * (1 - f)} y2={PAD_T + plotH * (1 - f)} stroke={Colors.line} strokeWidth={1} />
+      ))}
+      {[0, 0.5, 1].map((f) => (
+        <SvgText key={`l${f}`} x={PAD_L - 6} y={PAD_T + plotH * (1 - f) + 4} fontSize={font} fontFamily={SVG_FONT} textAnchor="end" fill={Colors.sub}>
+          {String(Math.round(kmMax * f))}
+        </SvgText>
+      ))}
+      {[0, 50, 100].map((p) => (
+        <SvgText key={`r${p}`} x={width - PAD_R + 6} y={yPct(p) + 4} fontSize={font} fontFamily={SVG_FONT} fill={Colors.sub}>
+          {`${p}%`}
+        </SvgText>
+      ))}
+      {daily.map((d, i) => {
+        const top = yKm(d.km);
+        return (
+          <Rect key={`b${d.dayStart}`} x={cx(i) - barW / 2} y={top} width={barW} height={Math.max(0, PAD_T + plotH - top)} rx={3} fill={Colors.evLight} />
+        );
+      })}
+      {daily.map((d, i) => (
+        <SvgText key={`v${d.dayStart}`} x={cx(i)} y={Math.min(yKm(d.km) + font + 4, PAD_T + plotH - 4)} fontSize={font} fontWeight="700" fontFamily={SVG_FONT} textAnchor="middle" fill={Colors.ink}>
+          {String(Math.round(d.km))}
+        </SvgText>
+      ))}
+      {/* 安心ライン 20%（赤の点線） */}
+      <Line x1={PAD_L} x2={width - PAD_R} y1={yPct(20)} y2={yPct(20)} stroke={Colors.safeLine} strokeWidth={1.5} strokeDasharray="5 4" />
+      {socPts.length > 1 ? <Polyline points={socPts.join(' ')} fill="none" stroke={Colors.navy} strokeWidth={2.5} strokeLinejoin="round" /> : null}
+      {daily.map((d, i) =>
+        d.minSoc != null ? <Circle key={`c${d.dayStart}`} cx={cx(i)} cy={yPct(d.minSoc)} r={5} fill="#FFFFFF" stroke={Colors.navy} strokeWidth={2} /> : null,
+      )}
+      {daily.map((d, i) => (
+        <SvgText key={`d${d.dayStart}`} x={cx(i)} y={height - 8} fontSize={font} fontFamily={SVG_FONT} textAnchor="middle" fill={Colors.sub}>
+          {formatShortDate(d.dayStart).replace('（', '(').replace('）', ')')}
+        </SvgText>
+      ))}
+    </Svg>
+  );
+}
+
+function Legend({ a4 }: { a4?: boolean }) {
+  const t = a4 ? { fontSize: 11, lineHeight: 16 } : undefined;
+  return (
+    <View style={styles.legend}>
+      <View style={styles.legendItem}>
+        <View style={[styles.legendBar, { backgroundColor: Colors.evLight }]} />
+        <ThemedText type="note" color="sub" style={t}>
+          走った距離（km・左）
+        </ThemedText>
+      </View>
+      <View style={styles.legendItem}>
+        <View style={[styles.legendLine, { backgroundColor: Colors.navy }]} />
+        <ThemedText type="note" color="sub" style={t}>
+          一番減った電池（%・右）
+        </ThemedText>
+      </View>
+      <View style={styles.legendItem}>
+        <View style={styles.legendDash}>
+          {[0, 1, 2].map((k) => (
+            <View key={k} style={{ width: 4, height: 2, backgroundColor: Colors.safeLine }} />
+          ))}
+        </View>
+        <ThemedText type="note" color="sub" style={t}>
+          安心ライン20%
+        </ThemedText>
+      </View>
+    </View>
+  );
+}
+
+/** 毎日の距離と電池。画面では、日数が多いと横にスクロールする。A4 は幅に合わせる */
+export function DailyChart({ daily, a4, width }: { daily: MemoData['daily']; a4?: boolean; width?: number }) {
+  const [boxW, setBoxW] = useState(0);
+  const label = `毎日の距離と電池。${daily.map((d) => `${formatShortDate(d.dayStart)} ${Math.round(d.km)}km・電池${d.minSoc ?? '-'}%`).join('、')}`;
+  if (a4 && width) {
+    return (
+      <MemoCard title="毎日の距離と電池" a4>
+        <Legend a4 />
+        <View accessible accessibilityLabel={label}>
+          <Chart daily={daily} width={width} height={190} a4 />
+        </View>
+      </MemoCard>
+    );
+  }
+  const chartW = Math.max(boxW, daily.length * APP_DAY_W + PAD_L + PAD_R);
+  return (
+    <MemoCard title="毎日の距離と電池">
+      <Legend />
+      <View onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))} accessible accessibilityLabel={label}>
+        {boxW > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={chartW > boxW}>
+            <Chart daily={daily} width={chartW} height={220} />
+          </ScrollView>
+        ) : null}
+      </View>
+    </MemoCard>
+  );
+}
+
+/* ---------- ③ 家での充電 ---------- */
+
+export function HomeChargeCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
+  const t = a4 ? { fontSize: 12, lineHeight: 18 } : undefined;
+  const tb = a4 ? { fontSize: 13, lineHeight: 19 } : undefined;
+  return (
+    <MemoCard title="家での充電" a4={a4} style={a4 ? { flex: 1 } : undefined}>
+      <View style={[styles.verdict, a4 && { minHeight: 36, paddingVertical: 6 }]}>
+        {m.home.ok ? <Check size={a4 ? 16 : 20} color={Colors.navy} /> : <Icon sf="exclamationmark.circle" md="error" size={a4 ? 16 : 20} color={Colors.navy} />}
+        <ThemedText type="bold" style={[{ color: Colors.navy }, tb]}>
+          {m.home.verdict}
+        </ThemedText>
+      </View>
+      <KeyValue label="充電設備をつけられるか" value={m.home.equipment} a4={a4} labelStyle={t} valueStyle={tb} />
+      <KeyValue label="家の充電だけで足りたか" value={m.home.enough} a4={a4} labelStyle={t} valueStyle={tb} last />
+    </MemoCard>
+  );
+}
+
+function KeyValue({ label, value, a4, labelStyle, valueStyle, last }: { label: string; value: string; a4?: boolean; labelStyle?: object; valueStyle?: object; last?: boolean }) {
+  return (
+    <View style={[styles.kv, a4 && { paddingVertical: 4 }, last && { borderBottomWidth: 0 }]}>
+      <ThemedText color="sub" style={[{ flexShrink: 1 }, labelStyle]}>
+        {label}
+      </ThemedText>
+      <ThemedText type="bold" style={[{ textAlign: 'right', flexShrink: 1 }, valueStyle]}>
+        {value}
+      </ThemedText>
+    </View>
+  );
+}
+
+/* ---------- ④ 燃料代 ---------- */
+
+export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
+  const small = a4 ? { fontSize: 12, lineHeight: 18 } : undefined;
+  if (m.ownEv && m.own) {
+    return (
+      <MemoCard a4={a4} style={a4 ? { flex: 1 } : undefined}>
+        <View style={styles.center}>
+          <ThemedText type="note" color="sub" style={small}>
+            あなたの充電代（{m.days}日間）
+          </ThemedText>
+          <View style={styles.bigRow}>
+            <ThemedText style={[styles.big, a4 && { fontSize: 40, lineHeight: 48 }]}>{formatNumber(roundYen(m.own.totalYen))}</ThemedText>
+            <ThemedText type="bold" style={{ color: Colors.navy }}>
+              円
+            </ThemedText>
+          </View>
+          <ThemedText type="note" color="sub" style={small}>
+            1kmあたり {m.own.perKmYen.toFixed(1)}円・1年にすると 約{Math.round((m.own.totalYen * 365) / Math.max(1, m.days) / 1000) / 10}万円（目安）
+          </ThemedText>
+        </View>
+      </MemoCard>
+    );
+  }
+  const max = Math.max(m.cost.gas, m.cost.ev, 1);
+  const year = Math.round(Math.abs(m.cost.yearDiff) / 1000) / 10;
+  return (
+    <MemoCard a4={a4} style={a4 ? { flex: 1 } : undefined}>
+      <View style={styles.center} accessible accessibilityLabel={`燃料代の差（${m.days}日間）${formatYen(Math.abs(m.cost.diff))}${m.cost.diff >= 0 ? '安い' : '高い'}`}>
+        <ThemedText type="note" color="sub" style={small}>
+          燃料代の差（{m.days}日間）
+        </ThemedText>
+        <View style={styles.bigRow}>
+          <ThemedText style={[styles.big, a4 && { fontSize: 40, lineHeight: 48 }]}>{formatNumber(Math.abs(m.cost.diff))}</ThemedText>
+          <ThemedText type="bold" style={{ color: Colors.navy }}>
+            円 {m.cost.diff >= 0 ? '安い' : '高い'}
+          </ThemedText>
+        </View>
+      </View>
+      <View style={[styles.compare, a4 && { padding: Spacing.two + 2, gap: Spacing.two }]}>
+        <CompareBar title="今の車" sub="ガソリン" yen={m.cost.gas} share={m.cost.gas / max} color="#B9C2D0" a4={a4} />
+        <CompareBar title={m.evName.split('（')[0]} sub="電気" yen={m.cost.ev} share={m.cost.ev / max} color={Colors.navy} a4={a4} />
+      </View>
+      <ThemedText type="note" color="sub" style={[{ textAlign: 'center' }, small]}>
+        1年にすると 約{year}万円 の差（目安）
+      </ThemedText>
+    </MemoCard>
+  );
+}
+
+function CompareBar({ title, sub, yen, share, color, a4 }: { title: string; sub: string; yen: number; share: number; color: string; a4?: boolean }) {
+  const t = a4 ? { fontSize: 12, lineHeight: 17 } : undefined;
+  return (
+    <View style={styles.cmpRow}>
+      <View style={{ width: a4 ? 92 : 104 }}>
+        <ThemedText style={t} numberOfLines={1}>
+          {title}
+        </ThemedText>
+        <ThemedText type="note" color="sub" style={t}>
+          {sub}
+        </ThemedText>
+      </View>
+      <View style={styles.track}>
+        <View style={[styles.fill, { width: `${Math.max(2, share * 100)}%`, backgroundColor: color }]} />
+      </View>
+      <ThemedText type="bold" style={[{ minWidth: a4 ? 58 : 70, textAlign: 'right' }, t]}>
+        {formatYen(yen)}
+      </ThemedText>
+    </View>
+  );
+}
+
+/* ---------- ⑤ 気になること ---------- */
+
+export function AsksCard({ memo, onToggle, a4 }: { memo: MemoState; onToggle?: (id: string) => void; a4?: boolean }) {
+  return (
+    <MemoCard title="気になること" a4={a4} style={a4 ? { flex: 1 } : undefined}>
+      <View style={styles.asks}>
+        {ASKS.map((q) => {
+          const on = !!memo.asks[q.id];
+          const inner = (
+            <>
+              <View style={[styles.box, on && styles.boxOn, a4 && { width: 16, height: 16 }]}>
+                {on ? <Check size={a4 ? 13 : 18} color={Colors.navy} /> : null}
+              </View>
+              <ThemedText
+                type={on ? 'bold' : 'default'}
+                color={on ? 'ink' : 'sub'}
+                style={[{ flexShrink: 1 }, a4 && { fontSize: 12, lineHeight: 17 }]}>
+                {q.label}
+              </ThemedText>
+            </>
+          );
+          return a4 || !onToggle ? (
+            <View key={q.id} style={[styles.ask, on && styles.askOn, a4 && styles.askA4]}>
+              {inner}
+            </View>
+          ) : (
+            <Pressable
+              key={q.id}
+              role="checkbox"
+              aria-checked={on}
+              aria-label={q.label}
+              onPress={() => onToggle(q.id)}
+              style={({ pressed }) => [styles.ask, on && styles.askOn, pressed && { opacity: 0.7 }]}>
+              {inner}
+            </Pressable>
+          );
+        })}
+      </View>
+    </MemoCard>
+  );
+}
+
+/* ---------- ⑥ メモ ---------- */
+
+/** 画面のメモ：自由に書ける（縦に伸びる。切らない） */
+export function NoteCard({ note, onChange }: { note: string; onChange: (v: string) => void }) {
+  return (
+    <MemoCard title="メモ">
+      <TextInput
+        value={note}
+        onChangeText={onChange}
+        placeholder="お店で聞きたいこと・ふだんの使い方など"
+        placeholderTextColor={Colors.sub}
+        multiline
+        scrollEnabled={false}
+        aria-label="メモ"
+        style={styles.noteInput}
+      />
+    </MemoCard>
+  );
+}
+
+/** A4 の枠の中のメモの大きさ（文字を小さくする・切るときの見積もりに使う） */
+export const A4_NOTE_BOX = { width: 300, height: 150 };
+
+export function NoteCardA4({ text, size }: { text: string; size: number }) {
+  return (
+    <MemoCard title="メモ" a4 style={{ flex: 1 }}>
+      <View style={styles.noteA4}>
+        <ThemedText style={{ fontSize: size, lineHeight: size * 1.7, width: A4_NOTE_BOX.width }}>{text}</ThemedText>
+      </View>
+    </MemoCard>
+  );
+}
+
+/* ---------- ⑦ 計算に使った値 ---------- */
+
+export function UsedValuesCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
+  const t = a4 ? { fontSize: 12, lineHeight: 17 } : undefined;
+  const n = m.used.length;
+  return (
+    <MemoCard title="計算に使った値" badge={n > 0 ? `変えた所 ${n}つ` : undefined} a4={a4} style={a4 ? { flex: 1 } : undefined}>
+      {n === 0 ? (
+        <ThemedText style={t}>すべて目安のままです</ThemedText>
+      ) : (
+        <>
+          <View style={[styles.tr, styles.th]}>
+            <ThemedText type="note" color="sub" style={[styles.c1, t]}>
+              項目
+            </ThemedText>
+            <ThemedText type="note" color="sub" style={[styles.c2, t]}>
+              使った値
+            </ThemedText>
+            <ThemedText type="note" color="sub" style={[styles.c3, t]}>
+              目安
+            </ThemedText>
+          </View>
+          {m.used.map((u) => (
+            <View key={u.label} style={styles.tr}>
+              <ThemedText style={[styles.c1, t]}>{u.label}</ThemedText>
+              <ThemedText type="bold" style={[styles.c2, t]}>
+                {u.used}
+              </ThemedText>
+              <ThemedText color="sub" style={[styles.c3, t]}>
+                {u.base}
+              </ThemedText>
+            </View>
+          ))}
+          {m.unchangedCoefs.length > 0 ? (
+            <ThemedText type="note" color="sub" style={a4 ? { fontSize: 11, lineHeight: 16 } : undefined}>
+              ほかの係数（{m.unchangedCoefs.join('・')}）は目安のままです。
+            </ThemedText>
+          ) : null}
+        </>
+      )}
+    </MemoCard>
+  );
+}
+
+const styles = themed(() =>
+  StyleSheet.create({
+    card: {
+      gap: Spacing.two,
+      backgroundColor: Colors.panel,
+      borderRadius: Radius.md,
+      borderWidth: 1,
+      borderColor: Colors.line,
+      padding: Spacing.three,
+    },
+    cardA4: {
+      padding: 14,
+      gap: 6,
+    },
+    cardHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+    },
+    badge: {
+      borderWidth: 1.5,
+      borderColor: Colors.ev,
+      borderRadius: 999,
+      paddingHorizontal: Spacing.two,
+    },
+    badgeText: {
+      color: Colors.ev,
+      fontWeight: 700,
+    },
+    legend: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      columnGap: Spacing.three,
+      rowGap: Spacing.one,
+    },
+    legendItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.one,
+    },
+    legendBar: {
+      width: 14,
+      height: 12,
+      borderRadius: 2,
+    },
+    legendLine: {
+      width: 18,
+      height: 3,
+      borderRadius: 2,
+    },
+    legendDash: {
+      width: 18,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    verdict: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing.two,
+      minHeight: 48,
+      paddingHorizontal: Spacing.three,
+      borderRadius: Radius.sm,
+      backgroundColor: Colors.evTint,
+    },
+    kv: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: Spacing.two,
+      paddingVertical: Spacing.two,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    center: {
+      alignItems: 'center',
+    },
+    bigRow: {
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: Spacing.one,
+    },
+    big: {
+      fontSize: 44,
+      lineHeight: 54,
+      fontWeight: 800,
+      color: Colors.navy,
+      fontVariant: ['tabular-nums'],
+    },
+    compare: {
+      gap: Spacing.three,
+      padding: Spacing.three,
+      borderRadius: Radius.sm,
+      backgroundColor: Colors.panel2,
+    },
+    cmpRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+    },
+    track: {
+      flex: 1,
+      height: 12,
+      borderRadius: 6,
+      backgroundColor: '#E3E8EF',
+      overflow: 'hidden',
+    },
+    fill: {
+      height: '100%',
+      borderRadius: 6,
+    },
+    asks: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: Spacing.two,
+    },
+    ask: {
+      width: '48%',
+      flexGrow: 1,
+      minHeight: MinTouch,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      paddingHorizontal: Spacing.two,
+      borderRadius: Radius.sm,
+      borderWidth: 1.5,
+      borderColor: Colors.line,
+    },
+    askOn: {
+      borderColor: Colors.navy,
+    },
+    askA4: {
+      minHeight: 32,
+      flexGrow: 0,
+      width: '48.5%',
+      gap: 6,
+    },
+    box: {
+      width: 22,
+      height: 22,
+      borderRadius: 4,
+      borderWidth: 2,
+      borderColor: Colors.line,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    boxOn: {
+      borderColor: Colors.navy,
+    },
+    noteInput: {
+      minHeight: 120,
+      borderRadius: Radius.sm,
+      padding: Spacing.three,
+      fontSize: 16,
+      lineHeight: 26,
+      color: Colors.ink,
+      backgroundColor: Colors.panel2,
+      textAlignVertical: 'top',
+    },
+    noteA4: {
+      height: A4_NOTE_BOX.height + 20,
+      padding: 10,
+      borderRadius: Radius.sm,
+      backgroundColor: Colors.panel2,
+      overflow: 'hidden',
+    },
+    tr: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.two,
+      paddingVertical: Spacing.one,
+      borderBottomWidth: 1,
+      borderColor: Colors.line,
+    },
+    th: {
+      paddingTop: 0,
+    },
+    c1: { width: '30%' },
+    c2: { flex: 1 },
+    c3: { width: '20%' },
+  }),
+);

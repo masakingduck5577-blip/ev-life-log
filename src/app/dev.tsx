@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Platform, Share, View } from 'react-native';
 
 import { Button, Choice } from '@/components/button';
@@ -9,6 +10,7 @@ import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing } from '@/constants/theme';
 import { formatDuration, formatKm, formatShortDate, formatTime } from '@/lib/format';
+import { batteryLogCsv, clearBatteryLog, readBatteryLog, type BatteryLogRow } from '@/recording/battery-log';
 import { useRecording, useRecordingActions } from '@/recording/recording-context';
 import { SCENARIOS } from '@/recording/scenarios';
 import { useAnalysis } from '@/recording/use-analysis';
@@ -126,6 +128,8 @@ export default function DevSettingsScreen() {
         />
       </Section>
 
+      {!IS_WEB ? <BatteryLogSection /> : null}
+
       <Section title="はじめからやり直す" description="「はじめに」の画面に戻ります。今の記録は消えます。">
         <Button
           label="はじめの画面へ"
@@ -137,6 +141,42 @@ export default function DevSettingsScreen() {
         />
       </Section>
     </Screen>
+  );
+}
+
+/** 電池の残りの記録（1時間ごと）。直す前と後で、電池の減り方を比べるため */
+function BatteryLogSection() {
+  const [rows, setRows] = useState<BatteryLogRow[]>([]);
+  useEffect(() => {
+    void readBatteryLog().then(setRows);
+  }, []);
+  const csv = batteryLogCsv(rows);
+  const recent = rows.slice(-24).reverse();
+  return (
+    <Section title={`電池の残りの記録（${rows.length}件）`} description="位置の取得が動いたときなどに、1時間ごとに残します。待機は、精度を下げて位置を取っている間です。">
+      {recent.length === 0 ? (
+        <ThemedText color="sub">まだ記録がありません。</ThemedText>
+      ) : (
+        <View style={{ gap: Spacing.one }}>
+          {recent.map((r) => (
+            <ThemedText key={r.t} type="note">
+              {formatShortDate(r.t)} {formatTime(r.t)}　{Math.round(r.level * 100)}%　{r.mode === 'standby' ? '待機' : '移動中'}
+              {r.charging ? '　充電中' : ''}
+            </ThemedText>
+          ))}
+        </View>
+      )}
+      <Button label="書き出す（CSV）" variant="secondary" disabled={rows.length === 0} onPress={() => void Share.share({ title: '電池の残りの記録', message: csv })} />
+      <Button
+        label="記録を消す"
+        variant="secondary"
+        disabled={rows.length === 0}
+        onPress={async () => {
+          await clearBatteryLog();
+          setRows([]);
+        }}
+      />
+    </Section>
   );
 }
 

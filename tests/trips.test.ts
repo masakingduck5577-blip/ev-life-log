@@ -13,7 +13,10 @@ import {
   carAboveSubway,
   carBesideLocalLine,
   carBesideShinkansen,
+  carThroughStationJam,
   carToStationThenTrain,
+  commuteFromTokyo,
+  commuteToTokyo,
   ginzaSubway,
   rapidTrain,
   shinkansenTokyoOmiya,
@@ -64,6 +67,29 @@ describe('電車を電車と判断する', () => {
     assert.equal(car.length, 1, summary(trips));
     assert.ok(Math.abs(car[0].distanceKm - s.info!.roadM / 1000) < 0.8, summary(trips));
     assert.equal(kinds(trips, 'train').length, 1, summary(trips));
+  });
+});
+
+describe('車から電車にすぐ乗り換える（駅での乗り換えで分ける）', () => {
+  for (const make of [commuteToTokyo, commuteFromTokyo]) {
+    const s = make();
+    test(s.name, () => {
+      const trips = detectTrips(s.points);
+      const car = kinds(trips, 'car');
+      assert.equal(car.length, 1, summary(trips));
+      assert.ok(Math.abs(car[0].distanceKm - s.info!.roadM / 1000) < 0.8, summary(trips));
+      assert.ok(kinds(trips, 'train').some((t) => t.distanceKm > 80), summary(trips));
+      // 新幹線の区間を「車だった？」と聞かない（1つの質問に車と電車が混ざらない）
+      assert.equal(trips.filter((t) => t.needsAnswer && t.distanceKm > 10).length, 0, summary(trips));
+    });
+  }
+
+  test('駅前の渋滞（時速5〜9kmが3分）を通る車は、運転を切らない', () => {
+    const s = carThroughStationJam();
+    const trips = detectTrips(s.points);
+    assert.equal(trips.length, 1, summary(trips));
+    assert.equal(kinds(trips, 'car').length, 1, summary(trips));
+    assert.ok(Math.abs(trips[0].distanceKm - s.info!.pathM / 1000) < 0.5, summary(trips));
   });
 });
 
