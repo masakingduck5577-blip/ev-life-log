@@ -10,10 +10,10 @@ import {
 } from '@/lib/clock';
 import type { AliveMark } from '@/analysis/alive';
 import type { Answers, ChargeAnswer } from '@/analysis/analyze';
-import type { HomeEnv } from '@/analysis/ev';
 import type { LatLng } from '@/analysis/geo';
-import { DEFAULT_EV, PARAMS } from '@/data/simulator';
+
 import { jstMidnight } from '@/lib/format';
+import { DEFAULT_SETTINGS, migrateSettings, SETTINGS_VERSION, type CarType, type UserSettings } from './settings';
 import { createReplaySource, type ReplaySource } from '@/location/replay';
 import { onNotificationOpened } from '@/lib/notifications';
 import { createDeviceSource, getLocationPermission, type LocationPoint, type LocationSource } from '@/location/source';
@@ -33,34 +33,7 @@ import { DEFAULT_SCENARIO, getScenario, type ScenarioId } from './scenarios';
  */
 
 export type RecordingMode = 'device' | 'test';
-/** どの車で記録するか（はじめに の画面で選ぶ） */
-export type CarType = 'gas' | 'loanerEv' | 'ownEv';
-
-/** 初期設定（はじめての画面・E1） */
-export type UserSettings = {
-  /** 検討中のEV（EVに乗っている人は、乗っているEV） */
-  evKey: string;
-  /** 今の車の燃費（km/L）。null は「分からない」（比べるガソリン車のカタログ値） */
-  gasKmPerL: number | null;
-  homeEnv: HomeEnv;
-  /** 家の電気料金：ふつう／夜が安い／単価を入れる */
-  elecPlan: 'normal' | 'night' | 'custom';
-  elecPrice: number;
-  /** 外で使う充電サービス */
-  publicService: 'hondaCharge' | 'emp' | 'dealerFree' | 'none';
-  /** 住んでいる市区町村（栃木県の市町、または「栃木県の外」）。null はまだ選んでいない */
-  city: string | null;
-};
-
-export const DEFAULT_SETTINGS: UserSettings = {
-  evKey: DEFAULT_EV,
-  gasKmPerL: null,
-  homeEnv: 'have',
-  elecPlan: 'normal',
-  elecPrice: PARAMS.homeKwhPrice,
-  publicService: 'none',
-  city: null,
-};
+export * from './settings';
 
 /** テストデータの日数（記録そのものは、止めるまで何日でも続ける） */
 export const TEST_DATA_DAYS = 7;
@@ -191,7 +164,9 @@ class RecordingEngine {
         ? 'test'
         : ((await s.getSetting<RecordingMode>(KEYS.mode)) ?? 'device');
       const scenarioId = (await s.getSetting<ScenarioId>(KEYS.scenario)) ?? DEFAULT_SCENARIO;
-      const settings = { ...DEFAULT_SETTINGS, ...(await s.getSetting<Partial<UserSettings>>(KEYS.settings)) };
+      const saved = (await s.getSetting<Partial<UserSettings>>(KEYS.settings)) ?? {};
+      const settings = migrateSettings(saved);
+      if (saved.settingsVersion !== SETTINGS_VERSION && Object.keys(saved).length) await s.setSetting(KEYS.settings, settings);
       const devTools = (await s.getSetting<boolean>(KEYS.devTools)) ?? false;
       this.set({ onboarded, carType, mode, scenarioId, settings, devTools });
       await this.setUp();

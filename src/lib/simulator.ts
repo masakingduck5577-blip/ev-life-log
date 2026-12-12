@@ -15,10 +15,19 @@ export type SimulatorInput = {
   evKey?: string;
   /** 比べるガソリン車（GASES のキー） */
   gasKey?: string;
-  /** 今の車の燃費（km/L）。分からなければ渡さない */
+  /** 燃費の入力（km/L）と種類。分からなければ渡さない（Web 側で比べる車のカタログ値 × 0.85） */
   gasKmPerL?: number | null;
+  gasFeKind?: 'real' | 'catalog';
   /** 自宅で充電できるか */
   homeEnv?: 'have' | 'install' | 'none';
+  /** 自宅の電気の区分と単価（custom のときだけ単価を使う） */
+  elecPlan?: 'night' | 'standard' | 'high' | 'custom';
+  homePrice?: number;
+  /** ガソリン（円/L）・外の充電（円/kWh） */
+  gasPrice?: number;
+  publicPrice?: number;
+  /** アプリが使ったモデルの版（違えば Web 側で案内する） */
+  modelVersion?: string;
 };
 
 /** シミュレーターの画面の名前（app.js の screens） */
@@ -47,7 +56,17 @@ export function buildSimulatorUrl(input: SimulatorInput, screen: SimulatorScreen
     data.gasKey = input.gasKey;
     data.rivalType = 'gas';
   }
-  if (input.gasKmPerL) data.gFe = String(input.gasKmPerL);
+  if (input.gasKmPerL && input.gasKmPerL > 0) {
+    data.gFe = String(input.gasKmPerL);
+    data.gFeKind = input.gasFeKind ?? 'real';
+  }
+  if (input.elecPlan) {
+    data.elecPlan = input.elecPlan;
+    if (input.elecPlan === 'custom' && input.homePrice != null) data.pHome = String(input.homePrice);
+  }
+  if (input.gasPrice != null && Number.isFinite(input.gasPrice)) data.pGas = input.gasPrice;
+  if (input.publicPrice != null && Number.isFinite(input.publicPrice)) data.pPub = input.publicPrice;
+  if (input.modelVersion) data.modelVer = input.modelVersion;
   if (input.homeEnv) Object.assign(data, { homeEnv: input.homeEnv, ...HOME_ENV[input.homeEnv] });
   if (Object.keys(data).length === 0) return SIMULATOR_BASE_URL;
   return `${SIMULATOR_BASE_URL}#/${screen}?d=${toBase64Url(JSON.stringify(data))}`;

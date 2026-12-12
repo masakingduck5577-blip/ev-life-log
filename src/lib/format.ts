@@ -37,9 +37,14 @@ export function formatNumber(n: number): string {
   return n.toLocaleString('ja-JP');
 }
 
+/** 画面に出す金額の丸め（10円単位） */
+export function roundYen(n: number): number {
+  return Math.round(n / 10) * 10;
+}
+
 /** 1,234円（10円単位に丸める） */
 export function formatYen(n: number): string {
-  const v = Math.round(n / 10) * 10;
+  const v = roundYen(n);
   return `${v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('ja-JP')}円`;
 }
 

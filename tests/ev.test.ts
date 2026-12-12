@@ -7,8 +7,8 @@ import { test } from 'node:test';
 import { calcEv, FULL_SOC, SAFE_SOC, type EvInput } from '../src/analysis/ev';
 import type { Stop, Trip } from '../src/analysis/trips';
 
-const DAY0 = Date.parse('2026-10-05T00:00:00+09:00'); // 春秋（季節の係数 1）
-const input: EvInput = { evKey: 'n-one-e', homeEnv: 'none', gasKmPerL: null, homePrice: 31, publicPrice: 60 };
+const DAY0 = Date.parse('2026-10-05T00:00:00+09:00'); // 10月（F≒94.1%）
+const input: EvInput = { evKey: 'n-one-e', homeEnv: 'none', gasKmPerL: null, gasFeKind: 'real', gasPrice: 170, homePrice: 36, publicPrice: 60 };
 
 function trip(day: number, startH: number, km: number, hours: number): Trip {
   const start = DAY0 + day * 86400000 + startH * 3600000;
@@ -26,7 +26,7 @@ test('運転しなかった日は満充電のまま平ら', () => {
 });
 
 test('外出中に20%まで減ったら1回と数え、80%まで充電した想定で続ける', () => {
-  // N-ONE e: 29.6kWh・電費 105Wh/km ÷ 0.9 → 100%→20% は約203km。300km 走ると途中で1回
+  // N-ONE e: 295km × F(10月 0.941) ≒ 278km → 100%→20% は約222km。300km 走ると途中で1回
   const r = calcEv(input, [trip(0, 9, 300, 5)], [], DAY0, 1, DAY0 + 86400000 - 1);
   assert.equal(r.normal.publicCharges, 1);
   assert.equal(r.normal.charges.length, 1);
@@ -35,7 +35,7 @@ test('外出中に20%まで減ったら1回と数え、80%まで充電した想�
   // 充電した時刻は運転の途中（約203km ÷ 300km の所）
   const t = trip(0, 9, 300, 5);
   const share = (c.t - t.start) / (t.end - t.start);
-  assert.ok(share > 0.6 && share < 0.75, `share ${share}`);
+  assert.ok(share > 0.7 && share < 0.78, `share ${share}`);
   // いちばん減ったときは20%（それより下がらない）
   assert.equal(Math.round(r.normal.minSoc), SAFE_SOC);
   const end = r.normal.trace[r.normal.trace.length - 1].soc;

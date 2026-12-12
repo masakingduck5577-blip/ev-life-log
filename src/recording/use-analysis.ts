@@ -1,31 +1,24 @@
 import {
   analyze,
-  NIGHT_PLAN_PRICE,
   ownChargeCost,
   type Analysis,
   type Answers,
   type OwnChargeCost,
 } from '@/analysis/analyze';
 import type { EvInput } from '@/analysis/ev';
-import { PARAMS } from '@/data/simulator';
 import type { LocationPoint } from '@/location/source';
 
-import { getRecordingEngine, type UserSettings } from './engine';
+import { getRecordingEngine } from './engine';
 import { getProgress, useNow, useRecording } from './recording-context';
+import { toEvInput, type UserSettings } from './settings';
+
+export { homePriceOf, toEvInput } from './settings';
 
 export type AnalysisResult = {
   analysis: Analysis;
   evInput: EvInput;
   own: OwnChargeCost;
 };
-
-/** 設定から、計算に使う単価などを決める */
-export function toEvInput(s: UserSettings): EvInput {
-  const homePrice =
-    s.elecPlan === 'night' ? NIGHT_PLAN_PRICE : s.elecPlan === 'custom' && s.elecPrice > 0 ? s.elecPrice : PARAMS.homeKwhPrice;
-  const publicPrice = s.publicService === 'dealerFree' ? 0 : PARAMS.publicKwhPrice;
-  return { evKey: s.evKey, homeEnv: s.homeEnv, gasKmPerL: s.gasKmPerL, homePrice, publicPrice };
-}
 
 // いくつもの画面で使うので、同じ条件なら計算をくり返さない
 let cache: { key: unknown[]; value: AnalysisResult | null } | null = null;

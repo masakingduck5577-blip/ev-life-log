@@ -5,8 +5,8 @@ import { formatTimes, TANK_L } from '@/analysis/ev';
 import { Section } from '@/components/screen';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { co2Reduction } from '@/data/co2';
-import { EVS, PARAMS } from '@/data/simulator';
-import { formatNumber, formatShortDate, formatYen, jstMidnight } from '@/lib/format';
+import { EVS } from '@/data/simulator';
+import { formatNumber, formatShortDate, formatYen, jstMidnight, roundYen } from '@/lib/format';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import type { AnalysisResult } from '@/recording/use-analysis';
 
@@ -74,7 +74,8 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
   const actions = useRecordingActions();
   const ev = result.analysis.ev;
   const homeCharge = result.evInput.homeEnv !== 'none';
-  const diff = ev.cost.gas - ev.cost.ev;
+  // 差は、画面に出す2つの金額（10円単位）から出す（見かけの10円のずれを出さない）
+  const diff = roundYen(ev.cost.gas) - roundYen(ev.cost.ev);
   const max = Math.max(ev.cost.gas, ev.cost.ev, 1);
   const gasEvery = everyDays(ev.days, ev.cost.gasLiters / TANK_L);
   const outCount = homeCharge ? ev.normal.publicCharges : ev.publicCount;
@@ -101,7 +102,7 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
           燃料代の差（{ev.days}日間）
         </ThemedText>
         <View style={styles.diffRow}>
-          <ThemedText style={styles.diffNum}>{formatNumber(Math.round(Math.abs(diff)))}</ThemedText>
+          <ThemedText style={styles.diffNum}>{formatNumber(Math.abs(diff))}</ThemedText>
           <ThemedText type="bold" style={{ color: Colors.navy }}>
             円 {diff >= 0 ? '安い' : '高い'}
           </ThemedText>
@@ -134,6 +135,17 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
           ]}
         />
       </View>
+      <CalcLinks />
+    </View>
+  );
+}
+
+/** 金額の近くに出す2つの入口：計算の詳細・料金を変更する */
+function CalcLinks() {
+  return (
+    <View style={styles.calcLinks}>
+      <LinkRow title="計算の詳細を見る" description="式・係数・季節の違い" onPress={() => router.push('/result/calc')} />
+      <LinkRow title="料金を変更する" description="自宅の電気・ガソリン・外の充電" onPress={() => router.push('/prices')} />
     </View>
   );
 }
@@ -177,7 +189,7 @@ function CompareRow({
             <ThemedText type="note" color="sub">
               {n.label}
             </ThemedText>
-            <ThemedText type="note" style={{ fontWeight: 700, color: Colors.ink }}>
+            <ThemedText type="note" style={{ fontWeight: 700, color: Colors.ink, flexShrink: 1 }}>
               {n.value}
             </ThemedText>
           </View>
@@ -198,6 +210,7 @@ export function OwnCostSection({ result }: { result: AnalysisResult }) {
         <ResultRow label="1kmあたり" value={`${own.perKmYen.toFixed(1)}円`} icon={{ sf: 'road.lanes', md: 'route' }} />
       </View>
       <LinkRow title="あなたの充電代をくわしく" onPress={() => router.push('/result/charge-cost')} />
+      <CalcLinks />
     </Section>
   );
 }
@@ -247,8 +260,8 @@ function everyDays(days: number, count: number): string | null {
 /** CO2：ガソリン車と比べて減らせる量（小さなカード）。全国平均の電気で計算した概算 */
 export function Co2Section({ result }: { result: AnalysisResult }) {
   const { carKm, ev } = result.analysis;
-  // 燃費は費用の計算と同じ（カタログの燃費 × 実際の走りの係数）。全国平均の電気で計算した概算（出典は「データについて」）
-  const { reduction } = co2Reduction(carKm, ev.normal.usedKwh, ev.gasKmPerL * PARAMS.gasRealFactor);
+  // 燃費は費用の計算と同じ（計算に使った燃費）。全国平均の電気で計算した概算（出典は「データについて」）
+  const { reduction } = co2Reduction(carKm, ev.normal.usedKwh, ev.gasKmPerL);
   const perYear = (reduction / ev.days) * 365;
   const kg = (n: number) => (Math.abs(n) >= 100 ? formatNumber(Math.round(n)) : n.toFixed(1));
   return (
@@ -372,11 +385,19 @@ const styles = StyleSheet.create({
     columnGap: Spacing.three,
     rowGap: Spacing.one,
     paddingLeft: 72 + Spacing.two,
+    flexShrink: 1,
   },
   note: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: Spacing.one,
+    flexShrink: 1,
+    maxWidth: '100%',
+  },
+  calcLinks: {
+    borderTopWidth: 1,
+    borderColor: Colors.line,
   },
   evLine: {
     flexDirection: 'row',

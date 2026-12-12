@@ -41,11 +41,11 @@ export default function SpotsScreen() {
         ]}
       />
       <ThemedText type="note" color="sub">
-        印：急（急速）・普（普通）・H（Honda Charge）・家
+        印：急（急速）・普（普通）・家
       </ThemedText>
       <Section title={`近くに ${spots.length}か所`}>
         <ThemedText>
-          Honda Charge {counts.honda}か所・急速 {counts.quick}か所・普通 {counts.normal}か所
+          {counts.honda > 0 ? `Honda Charge ${counts.honda}か所・` : ''}急速 {counts.quick}か所・普通 {counts.normal}か所
         </ThemedText>
         {spots.map((s) => (
           <View key={s.charger.id} style={styles.row}>

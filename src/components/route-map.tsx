@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import { Colors, Radius } from '@/constants/theme';
 
 import { ATTRIBUTION, CENTER, LINE, PIN, pinHtml, TILE_URL } from './map-style';
-import type { RouteMapProps } from './route-map.types';
+import type { MapMarker, RouteMapProps } from './route-map.types';
 
 export type { MapMarker, MapPath } from './route-map.types';
 
@@ -16,22 +16,28 @@ const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist';
  * 地図（スマホ）：WebView の中で、ブラウザ版と同じ Leaflet ＋ 地理院タイルを出す。
  * 地図の部品を新しく入れずに済み、見た目もブラウザ版とそろう。地図を見るにはネットにつながっている必要がある。
  */
-export function RouteMap({ paths = [], markers = [], height = 260, label, pick }: RouteMapProps) {
+/** 地図のページに渡す印の形 */
+const pinData = (m: MapMarker) => ({ id: m.id, lat: m.lat, lng: m.lng, title: m.title, detail: m.detail ?? '', html: pinHtml(m.kind), size: PIN[m.kind].size });
+
+export function RouteMap({ paths = [], markers = [], height = 260, label, pick, onViewChange, layerMarkers, onSelectMarker }: RouteMapProps) {
+  const webRef = useRef<ComponentRef<typeof WebView>>(null);
+  // 見えている範囲に合わせた印（充電スポット）は、ページを作り直さずに入れ替える
+  const liveJson = useMemo(() => JSON.stringify((layerMarkers ?? []).map(pinData)).replace(/</g, '\\u003c'), [layerMarkers]);
+  const liveRef = useRef(liveJson);
+  const pushLive = useCallback(() => {
+    webRef.current?.injectJavaScript(`window.__setLive && window.__setLive(${liveRef.current});true;`);
+  }, []);
+  useEffect(() => {
+    liveRef.current = liveJson;
+    pushLive();
+  }, [liveJson, pushLive]);
   const pickEnabled = pick != null;
   // はじめの場所は最初の1回だけ使う（選び直しても地図を読み込み直さない）
   const [pickStart] = useState(() => pick?.initial ?? null);
   const html = useMemo(() => {
     const data = {
       paths: paths.map((p) => ({ latlngs: p.points.map((q) => [q.lat, q.lng]), style: LINE[p.kind] })),
-      markers: markers.map((m) => ({
-        lat: m.lat,
-        lng: m.lng,
-        title: m.title,
-        detail: m.detail ?? '',
-        html: pinHtml(m.kind),
-        size: PIN[m.kind].size,
-        fit: m.kind === 'home' || m.kind === 'stop' || paths.length === 0,
-      })),
+      markers: markers.map((m) => ({ ...pinData(m), fit: m.kind === 'home' || m.kind === 'stop' || paths.length === 0 })),
       // 地図を押して場所を選ぶとき：はじめの場所（なければ null）と、家の印
       pick: pickEnabled ? { initial: pickStart ? [pickStart.lat, pickStart.lng] : null, html: pinHtml('home'), size: PIN.home.size } : null,
     };
@@ -43,6 +49,7 @@ export function RouteMap({ paths = [], markers = [], height = 260, label, pick }
   return (
     <View style={[styles.box, { height }]} accessible accessibilityLabel={label}>
       <WebView
+        ref={webRef}
         originWhitelist={['*']}
         source={source}
         style={styles.web}
@@ -50,7 +57,18 @@ export function RouteMap({ paths = [], markers = [], height = 260, label, pick }
         // 地図を押して選んだ場所を受け取る
         onMessage={(e) => {
           try {
-            const msg = JSON.parse(e.nativeEvent.data) as { type?: string; lat?: number; lng?: number };
+            const msg = JSON.parse(e.nativeEvent.data) as {
+              type?: string;
+              lat?: number;
+              lng?: number;
+              id?: string;
+              view?: { south: number; west: number; north: number; east: number; zoom: number };
+            };
+            if (msg.type === 'view' && msg.view) {
+              onViewChange?.(msg.view);
+              pushLive();
+            }
+            if (msg.type === 'select' && typeof msg.id === 'string') onSelectMarker?.(msg.id);
             if (msg.type === 'pick' && typeof msg.lat === 'number' && typeof msg.lng === 'number') pick?.onPick({ lat: msg.lat, lng: msg.lng });
           } catch {
             // 地図からの知らせでなければ何もしない
@@ -91,7 +109,8 @@ function buildHtml(data: unknown): string {
     bounds = bounds.concat(p.latlngs);
     L.polyline(p.latlngs, { color: p.style.color, weight: p.style.weight, dashArray: p.style.dashArray, opacity: 0.85 }).addTo(map);
   });
-  data.markers.forEach(function (m) {
+  function post(o) { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(o)); }
+  function marker(m, noPopup) {
     var icon = L.divIcon({ className: '', iconSize: [m.size, m.size], iconAnchor: [m.size / 2, m.size / 2], html: m.html });
     var popup = document.createElement('div');
     var t = document.createElement('strong');
@@ -103,11 +122,29 @@ function buildHtml(data: unknown): string {
       d.style.marginTop = '4px';
       popup.appendChild(d);
     }
-    L.marker([m.lat, m.lng], { icon: icon, title: m.title }).bindPopup(popup).addTo(map);
+    var mk = L.marker([m.lat, m.lng], { icon: icon, title: m.title });
+    return noPopup ? mk : mk.bindPopup(popup);
+  }
+  data.markers.forEach(function (m) {
+    marker(m).addTo(map);
     if (m.fit) bounds.push([m.lat, m.lng]);
   });
+  // 見えている範囲に合わせて入れ替える印（アプリから渡される）
+  var live = L.layerGroup().addTo(map);
+  window.__setLive = function (list) {
+    live.clearLayers();
+    list.forEach(function (m) {
+      marker(m, true).on('click', function () { post({ type: 'select', id: m.id }); }).addTo(live);
+    });
+  };
+  function report() {
+    var b = map.getBounds();
+    post({ type: 'view', view: { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast(), zoom: map.getZoom() } });
+  }
+  map.on('moveend', report);
   if (bounds.length === 1) map.setView(bounds[0], 14);
   else if (bounds.length > 1) map.fitBounds(L.latLngBounds(bounds), { padding: [24, 24], maxZoom: 15 });
+  report();
   // 地図を押して場所を選ぶ：押した所に家の印を置き、アプリに場所を知らせる
   if (data.pick) {
     var picon = L.divIcon({ className: '', iconSize: [data.pick.size, data.pick.size], iconAnchor: [data.pick.size / 2, data.pick.size / 2], html: data.pick.html });

@@ -8,7 +8,6 @@ import type { MapMarker } from './route-map.types';
 import { ThemedText } from './themed-text';
 
 const ITEMS: { kind: MapMarker['kind']; label: string }[] = [
-  { kind: 'honda', label: 'Honda Charge' },
   { kind: 'quick', label: '急速充電' },
   { kind: 'normal', label: '普通充電' },
   { kind: 'home', label: '家のあたり' },

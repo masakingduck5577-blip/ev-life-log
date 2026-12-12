@@ -40,7 +40,7 @@ export default function CostScreen() {
   const others = SIM.subsidy.local.filter((l) => l.id !== 'utsunomiya');
 
   return (
-    <Screen title="費用・補助金" lead={`${ev.ev.name}と、${ev.gasName}（燃費 ${ev.gasKmPerL}km/L）を比べています。`} back>
+    <Screen title="費用・補助金" lead={`${ev.ev.name}と、${ev.gasName}（計算に使う燃費 ${Math.round(ev.gasKmPerL * 10) / 10}km/L）を比べています。`} back>
       <Section title="燃料・電気代">
         <StatRow>
           <StatTile label={`ガソリン代（${ev.days}日間）`} value={formatYen(cost.gas)} />
@@ -52,9 +52,11 @@ export default function CostScreen() {
             : `${ev.days}日間で約${formatYen(cost.ev - cost.gas)}高くなります`}
         </ThemedText>
         <ThemedText type="note" color="sub">
-          ガソリン {PARAMS.gasPrice}円/L（燃費はカタログ値の{Math.round(PARAMS.gasRealFactor * 100)}%）・家の電気 {input.homePrice}円/kWh・外の充電 {input.publicPrice}円/kWh で計算。
+          ガソリン {input.gasPrice}円/L（{ev.gasFeSource === 'real' ? '燃費は入力したふだんの実燃費' : `燃費はカタログ値の${Math.round(PARAMS.gasRealFactor * 100)}%`}）・家の電気 {input.homePrice}円/kWh・外の充電 {input.publicPrice}円/kWh で計算。
           {input.homeEnv === 'none' ? '家で充電できないので、すべて外の充電で計算しています。' : `家で ${formatYen(cost.evHome)}、外で ${formatYen(cost.evPublic)}。`}
         </ThemedText>
+        <Button label="計算の詳細を見る" variant="secondary" onPress={() => router.push('/result/calc')} />
+        <Button label="料金を変更する" variant="secondary" onPress={() => router.push('/prices')} />
       </Section>
 
       <Section title="国の補助金（EV）">

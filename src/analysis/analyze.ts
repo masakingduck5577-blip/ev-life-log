@@ -2,12 +2,14 @@
  * 記録の分析（仮）。記録した日数は何日でもよい。位置の点の列 → 移動・止まった場所・1日ごとのまとめ・EVの計算。
  */
 
-import { CHARGERS, EVS, type Charger } from '@/data/simulator';
+import { boxAround, chargersInBox } from '@/data/chargers';
+import { EVS, MODEL, type Charger } from '@/data/simulator';
 import { DAY_MS } from '@/lib/clock';
 import { jstMidnight } from '@/lib/format';
 import type { LocationPoint } from '@/location/source';
 
 import { calcEv, type EvInput, type EvResult } from './ev';
+import { acFullKwh } from './model';
 import { distanceM, nearBox, type LatLng } from './geo';
 import { applyRouteMemory } from './route-memory';
 import { detectStops, detectTrips, addStopCandidates, estimateHomeCandidates, type HomeCandidate, type Stop, type Trip } from './trips';
@@ -56,6 +58,8 @@ export type Analysis = {
   chargerStops: ChargerStop[];
   spots: SpotNearRoute[];
   ev: EvResult;
+  /** 計算した期間（季節を変えて計算し直すときに使う） */
+  period: { start: number; days: number; until: number; countedDays: number };
 };
 
 export function analyze(
@@ -101,6 +105,7 @@ export function analyze(
     };
   });
 
+  const countedDays = dayInfos.filter((d) => d.counted).length;
   return {
     home,
     homeCandidates: addStopCandidates(homeCandidates, stops),
@@ -112,8 +117,24 @@ export function analyze(
     needsAnswer: trips.filter((t) => t.needsAnswer),
     chargerStops,
     spots: spotsNearRoute(carTrips),
-    ev: calcEv(evInput, trips, stops, periodStart, days, until, dayInfos.filter((d) => d.counted).length),
+    ev: calcEv(evInput, trips, stops, periodStart, days, until, countedDays),
+    period: { start: periodStart, days, until, countedDays },
   };
+}
+
+/**
+ * 同じ走り方で季節を変える：同じ運転の順・距離・駐車時間・充電環境・始めの残り・料金で、
+ * 全部の運転を代表月（5月・8月・1月）の係数にして、時間の順の計算からやり直す。元の記録は変えない。
+ * ガソリンの燃費は変えない（固定して比べる）。
+ */
+export function seasonCompare(a: Analysis, input: EvInput): { month: number; label: string; ev: EvResult }[] {
+  const { start, days, until, countedDays } = a.period;
+  const rep = MODEL.rep;
+  return [
+    { month: rep.spring, label: `春（${rep.spring}月）` },
+    { month: rep.summer, label: `夏（${rep.summer}月）` },
+    { month: rep.winter, label: `冬（${rep.winter}月）` },
+  ].map((s) => ({ ...s, ev: calcEv({ ...input, forceMonth: s.month }, a.trips, a.stops, start, days, until, countedDays) }));
 }
 
 function findChargerStops(stops: Stop[]): ChargerStop[] {
@@ -122,7 +143,8 @@ function findChargerStops(stops: Stop[]): ChargerStop[] {
     if (!s.byCar || s.atHome || s.durationMin < CHARGER_STOP_MIN) continue;
     const box = nearBox(s.place, CHARGER_STOP_M);
     let best: ChargerStop | null = null;
-    for (const c of CHARGERS) {
+    const near = chargersInBox(boxAround([s.place], CHARGER_STOP_M)!);
+    for (const c of near) {
       if (!box(c)) continue;
       const d = distanceM(s.place, c);
       if (d <= CHARGER_STOP_M && (!best || d < best.distanceM)) best = { stop: s, charger: c, distanceM: d };
@@ -137,9 +159,11 @@ export function spotsNearRoute(carTrips: Trip[]): SpotNearRoute[] {
   const found = new Map<string, SpotNearRoute>();
   for (const trip of carTrips) {
     const seen = new Set<string>();
+    const area = boxAround(trip.path, NEAR_ROUTE_M);
+    const cands = area ? chargersInBox(area) : [];
     for (const p of trip.path) {
       const box = nearBox(p, NEAR_ROUTE_M);
-      for (const c of CHARGERS) {
+      for (const c of cands) {
         if (!box(c)) continue;
         const d = distanceM(p, c);
         if (d > NEAR_ROUTE_M) continue;
@@ -175,8 +199,8 @@ export type OwnChargeCost = {
   usedKwh: number;
 };
 
-/** 夜が安いプランの単価（円/kWh、目安。プランによって違う） */
-export const NIGHT_PLAN_PRICE = 25;
+/** 夜間に充電するときの単価（円/kWh、目安。model.js の「夜間に充電する」） */
+export const NIGHT_PLAN_PRICE = MODEL.elec.plans.night.price;
 
 export function ownChargeCost(a: Analysis, input: EvInput, answers: Answers): OwnChargeCost {
   const ev = EVS[input.evKey] ?? EVS['n-one-e'];
@@ -190,9 +214,9 @@ export function ownChargeCost(a: Analysis, input: EvInput, answers: Answers): Ow
     if (!ans?.charged) continue;
     publicCount++;
     const kw = cs.charger.type === 'quick' ? Math.min(cs.charger.kw ?? 50, ev.quickKw) : Math.min(cs.charger.kw ?? 6, ev.acKw);
-    // 入れた量の推定：止めていた時間 × 速さ。ただし、1回で入るのは電池の60%まで、
-    // 記録した日数で入れた量は、走って使った量まで（仮）
-    const kwh = Math.max(0, Math.min((cs.stop.durationMin / 60) * kw, ev.batteryKwh * 0.6, used - publicKwh));
+    // 入れた量の推定（コンセント側の kWh）：止めていた時間 × 速さ。ただし、1回で入るのは電池の60%分まで
+    // （0→100%に入るコンセント側の量 × 0.6）、記録した日数で入れた量は、走って使った量まで（仮）
+    const kwh = Math.max(0, Math.min((cs.stop.durationMin / 60) * kw, acFullKwh(ev.whPerKm, ev.rangeKm) * 0.6, used - publicKwh));
     publicKwh += kwh;
     if (ans.yen != null && ans.yen >= 0) {
       publicYen += ans.yen;
@@ -201,9 +225,10 @@ export function ownChargeCost(a: Analysis, input: EvInput, answers: Answers): Ow
       publicYen += kwh * input.publicPrice;
     }
   }
-  // 残りは家で入れたと推定する（家で充電できない人は、外の単価で）
+  // 残りは家で入れたと推定する（家で充電できない人は、外で入れたとして外の単価で。家の分は0円）
   const restKwh = Math.max(0, used - publicKwh);
-  const homeYen = input.homeEnv === 'none' ? restKwh * input.publicPrice : restKwh * input.homePrice;
+  const homeYen = input.homeEnv === 'none' ? 0 : restKwh * input.homePrice;
+  if (input.homeEnv === 'none') publicYen += restKwh * input.publicPrice;
   const totalYen = homeYen + publicYen;
   return {
     totalYen,

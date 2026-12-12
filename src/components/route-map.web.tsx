@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Colors, Radius } from '@/constants/theme';
 
 import { ATTRIBUTION, CENTER, LINE, PIN, pinHtml, TILE_URL } from './map-style';
-import type { MapMarker, MapPath, RouteMapProps } from './route-map.types';
+import type { MapMarker, MapPath, MapView, RouteMapProps } from './route-map.types';
 
 export type { MapMarker, MapPath } from './route-map.types';
 
@@ -14,6 +14,35 @@ type Refs = {
   L: typeof Leaflet;
   map: Leaflet.Map;
   layer: Leaflet.LayerGroup;
+  /** 見えている範囲に合わせて入れ替える印 */
+  live: Leaflet.LayerGroup;
+};
+
+function markerOf(L: typeof Leaflet, mk: MapMarker, withPopup = true) {
+  const pin = PIN[mk.kind];
+  const icon = L.divIcon({
+    className: '',
+    iconSize: [pin.size, pin.size],
+    iconAnchor: [pin.size / 2, pin.size / 2],
+    html: pinHtml(mk.kind),
+  });
+  const popup = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = mk.title;
+  popup.appendChild(title);
+  if (mk.detail) {
+    const d = document.createElement('div');
+    d.textContent = mk.detail;
+    d.style.marginTop = '4px';
+    popup.appendChild(d);
+  }
+  const marker = L.marker([mk.lat, mk.lng], { icon, title: mk.title, keyboard: true });
+  return withPopup ? marker.bindPopup(popup) : marker;
+}
+
+const viewOf = (m: Leaflet.Map): MapView => {
+  const b = m.getBounds();
+  return { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast(), zoom: m.getZoom() };
 };
 
 /** 道と印を描き直す。fitKey が前と違えば、表示の範囲も合わせる */
@@ -33,24 +62,7 @@ function drawLayers(
     L.polyline(latlngs, { ...LINE[p.kind], opacity: 0.85 }).addTo(g);
   }
   for (const mk of markers) {
-    const pin = PIN[mk.kind];
-    const icon = L.divIcon({
-      className: '',
-      iconSize: [pin.size, pin.size],
-      iconAnchor: [pin.size / 2, pin.size / 2],
-      html: pinHtml(mk.kind),
-    });
-    const popup = document.createElement('div');
-    const title = document.createElement('strong');
-    title.textContent = mk.title;
-    popup.appendChild(title);
-    if (mk.detail) {
-      const d = document.createElement('div');
-      d.textContent = mk.detail;
-      d.style.marginTop = '4px';
-      popup.appendChild(d);
-    }
-    L.marker([mk.lat, mk.lng], { icon, title: mk.title, keyboard: true }).bindPopup(popup).addTo(g);
+    markerOf(L, mk).addTo(g);
     if (mk.kind === 'home' || mk.kind === 'stop' || paths.length === 0) bounds.push([mk.lat, mk.lng]);
   }
   if (lastFit.current !== fitKey && bounds.length) {
@@ -61,10 +73,26 @@ function drawLayers(
 }
 
 /** 地図（ブラウザ）：Leaflet ＋ 地理院タイル */
-export function RouteMap({ paths = [], markers = [], height = 260, fitKey, label, pick }: RouteMapProps) {
+export function RouteMap({
+  paths = [],
+  markers = [],
+  height = 260,
+  fitKey,
+  label,
+  pick,
+  onViewChange,
+  layerMarkers,
+  onSelectMarker,
+}: RouteMapProps) {
   const el = useRef<HTMLDivElement | null>(null);
   const [refs, setRefs] = useState<Refs | null>(null);
   const lastFit = useRef<string | undefined>(undefined);
+  const viewRef = useRef(onViewChange);
+  const selectRef = useRef(onSelectMarker);
+  useEffect(() => {
+    viewRef.current = onViewChange;
+    selectRef.current = onSelectMarker;
+  });
 
   // 地図を作る（ブラウザでだけ。Leaflet はサーバーで読み込めない）
   useEffect(() => {
@@ -75,7 +103,11 @@ export function RouteMap({ paths = [], markers = [], height = 260, fitKey, label
       if (cancelled || !el.current) return;
       made = L.map(el.current, { center: CENTER, zoom: 12, scrollWheelZoom: false });
       L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 18, minZoom: 5 }).addTo(made);
-      setRefs({ L, map: made, layer: L.layerGroup().addTo(made) });
+      const m = made;
+      // 動かす・拡大するたびに、見えている範囲を知らせる
+      m.on('moveend', () => viewRef.current?.(viewOf(m)));
+      setRefs({ L, map: m, layer: L.layerGroup().addTo(m), live: L.layerGroup().addTo(m) });
+      viewRef.current?.(viewOf(m));
     });
     return () => {
       cancelled = true;
@@ -87,6 +119,13 @@ export function RouteMap({ paths = [], markers = [], height = 260, fitKey, label
   useEffect(() => {
     if (refs) drawLayers(refs, paths, markers, fitKey, lastFit);
   }, [refs, paths, markers, fitKey]);
+
+  // 見えている範囲に合わせた印（充電スポット）を入れ替える
+  useEffect(() => {
+    if (!refs) return;
+    refs.live.clearLayers();
+    for (const mk of layerMarkers ?? []) markerOf(refs.L, mk, false).on('click', () => selectRef.current?.(mk.id)).addTo(refs.live);
+  }, [refs, layerMarkers]);
 
   // 地図を押して場所を選ぶ：押した所に家の印を置き、場所を知らせる
   const pickRef = useRef(pick);

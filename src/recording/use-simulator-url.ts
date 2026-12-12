@@ -1,10 +1,14 @@
+import { MODEL_VERSION } from '@/analysis/model';
 import { EVS } from '@/data/simulator';
 import { buildSimulatorUrl, type SimulatorScreen } from '@/lib/simulator';
 
 import { useRecording } from './recording-context';
-import { useAnalysis } from './use-analysis';
+import { toEvInput, useAnalysis } from './use-analysis';
 
-/** 記録の結果（1年の走行距離・EV・自宅の充電）を入れた、シミュレーターの URL */
+/**
+ * 記録の結果（1年の走行距離・EV・自宅の充電）と料金・燃費を入れた、シミュレーターの URL。
+ * 位置や走った道・家の場所は入れない。設定が変わると URL が変わるので、シミュレーションのタブで「開き直す」が出る。
+ */
 export function useSimulatorUrl(screen: SimulatorScreen = 'gas'): string {
   const { settings } = useRecording();
   const result = useAnalysis();
@@ -15,7 +19,13 @@ export function useSimulatorUrl(screen: SimulatorScreen = 'gas'): string {
       evKey: settings.evKey,
       gasKey: EVS[settings.evKey]?.rival,
       gasKmPerL: settings.gasKmPerL,
+      gasFeKind: settings.gasFeKind,
       homeEnv: settings.homeEnv,
+      elecPlan: settings.elecPlan,
+      homePrice: toEvInput(settings).homePrice,
+      gasPrice: settings.gasPrice,
+      publicPrice: toEvInput(settings).publicPrice,
+      modelVersion: MODEL_VERSION,
     },
     screen,
   );

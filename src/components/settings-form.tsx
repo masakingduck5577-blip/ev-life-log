@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import type { HomeEnv } from '@/analysis/ev';
-import { EVS, PARAMS } from '@/data/simulator';
+import { EVS, GASES, MODEL, PARAMS } from '@/data/simulator';
 import { Colors, MinTouch, Radius, Spacing } from '@/constants/theme';
-import type { CarType, UserSettings } from '@/recording/engine';
+import type { CarType, ElecPlan, UserSettings } from '@/recording/settings';
 
 import { Choice } from './button';
+import { InfoBox } from './info-box';
 import { Segmented } from './segmented';
 import { ThemedText } from './themed-text';
 
@@ -23,6 +24,15 @@ const SERVICES: { value: UserSettings['publicService']; title: string }[] = [
   { value: 'none', title: '使わない' },
 ];
 
+const PLANS: { value: ElecPlan; title: string; note: string }[] = [
+  ...(['night', 'standard', 'high'] as const).map((k) => ({
+    value: k,
+    title: `${MODEL.elec.plans[k].label}（${MODEL.elec.plans[k].price}円/kWh）`,
+    note: MODEL.elec.plans[k].note,
+  })),
+  { value: 'custom', title: '自分で入力', note: '調整額・再エネ賦課金を含めた最終の単価' },
+];
+
 type Props = {
   carType: CarType;
   value: UserSettings;
@@ -34,6 +44,7 @@ type Props = {
 /** 初期設定（はじめの2つ目の画面）と、設定画面（EVに乗っている人の E1 を含む） */
 export function SettingsForm({ carType, value, onChange, compact }: Props) {
   const ownEv = carType === 'ownEv';
+  const rival = GASES[EVS[value.evKey]?.rival ?? ''];
 
   return (
     <View style={styles.form}>
@@ -53,7 +64,7 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
       ) : null}
 
       {!ownEv || !compact ? (
-        <Group title={ownEv ? '比べるガソリン車の燃費' : '今の車の燃費'}>
+        <Group title={ownEv ? '比べるガソリン車の燃費' : '普段の実燃費'}>
           <Choice
             title={ownEv ? '目安を使う（同じくらいの大きさの車）' : '分からない'}
             selected={value.gasKmPerL == null}
@@ -61,16 +72,35 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
           />
           <NumberField
             label="燃費（km/L）"
+            hint="車のメーターなどに表示される平均燃費"
             value={value.gasKmPerL}
             placeholder="例：15"
             onChange={(n) => onChange({ gasKmPerL: n })}
           />
+          {!compact && value.gasKmPerL != null ? (
+            <Segmented
+              label="入れた燃費の種類"
+              options={[
+                { value: 'real', title: 'ふだんの実燃費' },
+                { value: 'catalog', title: 'カタログ燃費' },
+              ]}
+              value={value.gasFeKind ?? 'real'}
+              onChange={(gasFeKind) => onChange({ gasFeKind })}
+            />
+          ) : null}
+          <ThemedText type="note" color="sub">
+            {value.gasKmPerL == null
+              ? `分からないときは、${rival?.name ?? '比べる車'}のカタログ燃費（${rival?.kmPerL ?? '―'}km/L）の85%で計算します。`
+              : value.gasFeKind === 'catalog'
+                ? 'カタログ燃費には85%を掛けて計算します。'
+                : '入れた燃費をそのまま使います（もう一度は補正しません）。'}
+          </ThemedText>
         </Group>
       ) : null}
 
       <Group title="自宅で充電できますか">
         {compact ? (
-          // はじめの入力では、短い言葉で横に並べる
+          // はじめの入力では、短い言葉で並べる
           <Segmented
             label="自宅で充電できますか"
             vertical
@@ -90,45 +120,65 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
         )}
       </Group>
 
-      {ownEv && !compact ? (
-        <>
-          <Group title="家の電気料金">
-            <Choice
-              title="ふつうのプラン"
-              selected={value.elecPlan === 'normal'}
-              onPress={() => onChange({ elecPlan: 'normal' })}
-            />
-            <Choice
-              title="夜が安いプラン"
-              selected={value.elecPlan === 'night'}
-              onPress={() => onChange({ elecPlan: 'night' })}
-            />
-            <Choice
-              title="単価を入れる"
-              selected={value.elecPlan === 'custom'}
-              onPress={() => onChange({ elecPlan: 'custom' })}
-            />
-            {value.elecPlan === 'custom' ? (
-              <NumberField
-                label="単価（円/kWh）"
-                value={value.elecPrice}
-                placeholder="例：31"
-                onChange={(n) => onChange({ elecPrice: n ?? PARAMS.homeKwhPrice })}
-              />
-            ) : null}
-          </Group>
-          <Group title="外で使う充電サービス">
-            {SERVICES.map((s) => (
-              <Choice
-                key={s.value}
-                title={s.title}
-                selected={value.publicService === s.value}
-                onPress={() => onChange({ publicService: s.value })}
-              />
-            ))}
-          </Group>
-        </>
+      {!compact ? <PriceForm value={value} onChange={onChange} /> : null}
+    </View>
+  );
+}
+
+/** 料金（自宅の電気・ガソリン・外の充電サービス）。結果の「料金を変更する」と設定画面で使う。全員が変えられる */
+export function PriceForm({ value, onChange }: Pick<Props, 'value' | 'onChange'>) {
+  const m = value.migration;
+  return (
+    <View style={styles.form}>
+      {m ? (
+        <InfoBox title="料金と計算のしかたを新しくしました">
+          {`自宅の電気：${m.fromHomePrice}円/kWh → ${m.toHomePrice}円/kWh（${m.at}）。電費は${m.toModel}に変えました（前は${m.fromModel}）。入れていた燃費は「ふだんの実燃費」として使っています。`}
+        </InfoBox>
       ) : null}
+      <Group title="自宅の電気料金" hint={`${MODEL.elec.area}・${MODEL.elec.refLabel}の単価を整数に丸めた目安です。基本料金の変化や、段階をまたぐ正確な請求額は含みません。`}>
+        {PLANS.map((p) => (
+          <Choice
+            key={p.value}
+            title={p.title}
+            description={p.note}
+            selected={value.elecPlan === p.value}
+            onPress={() => onChange({ elecPlan: p.value })}
+          />
+        ))}
+        {value.elecPlan === 'custom' ? (
+          <NumberField
+            label="単価（円/kWh、小数可）"
+            value={value.elecPrice}
+            placeholder={`空欄なら ${PARAMS.homeKwhPrice}`}
+            allowZero
+            onChange={(n) => onChange({ elecPrice: n })}
+          />
+        ) : null}
+        {value.homeEnv === 'none' ? (
+          <ThemedText type="note" color="sub">
+            家で充電できない設定なので、自宅の電気代は0円です（外の充電で計算します）。
+          </ThemedText>
+        ) : null}
+      </Group>
+      <Group title="ガソリン代">
+        <NumberField
+          label="ガソリン（円/L）"
+          hint="固定の試算値です"
+          value={value.gasPrice}
+          placeholder={String(PARAMS.gasPrice)}
+          onChange={(n) => onChange({ gasPrice: n ?? PARAMS.gasPrice })}
+        />
+      </Group>
+      <Group title="外で使う充電サービス" hint={`金額を入れていない外の充電は、${PARAMS.publicKwhPrice}円/kWh の概算で計算します（各サービスの時間課金の料金ではありません）。`}>
+        {SERVICES.map((s) => (
+          <Choice
+            key={s.value}
+            title={s.title}
+            selected={value.publicService === s.value}
+            onPress={() => onChange({ publicService: s.value })}
+          />
+        ))}
+      </Group>
     </View>
   );
 }
@@ -147,37 +197,58 @@ function Group({ title, hint, children }: { title: string; hint?: string; childr
   );
 }
 
+/** 数の入力。空欄は未入力（null）。0以下（allowZero なら負）や数でないものは、エラーを出して値を変えない */
 function NumberField({
   label,
+  hint,
   value,
   placeholder,
+  allowZero,
   onChange,
 }: {
   label: string;
+  hint?: string;
   value: number | null;
   placeholder: string;
+  allowZero?: boolean;
   onChange: (n: number | null) => void;
 }) {
   const [text, setText] = useState(value != null ? String(value) : '');
+  const [error, setError] = useState<string | null>(null);
   return (
     <View style={styles.field}>
       <ThemedText type="note" color="sub">
         {label}
+        {hint ? `（${hint}）` : ''}
       </ThemedText>
       <TextInput
         value={text}
         onChangeText={(t) => {
           setText(t);
-          const n = parseFloat(t.replace(/[^\d.]/g, ''));
-          onChange(Number.isFinite(n) && n > 0 ? n : null);
+          const s = t.trim();
+          if (s === '') {
+            setError(null);
+            onChange(null);
+            return;
+          }
+          const n = /^\d*\.?\d+$|^\d+\.$/.test(s) ? parseFloat(s) : NaN;
+          const ok = Number.isFinite(n) && (allowZero ? n >= 0 : n > 0);
+          setError(ok ? null : allowZero ? '0以上の数を入れてください' : '0より大きい数を入れてください');
+          if (ok) onChange(n);
         }}
         inputMode="decimal"
         keyboardType="decimal-pad"
         placeholder={placeholder}
         placeholderTextColor={Colors.sub}
         aria-label={label}
-        style={styles.input}
+        aria-invalid={!!error}
+        style={[styles.input, error ? { borderColor: Colors.warn } : null]}
       />
+      {error ? (
+        <ThemedText type="note" color="warn" role="alert">
+          {error}（前の値のまま計算しています）
+        </ThemedText>
+      ) : null}
     </View>
   );
 }

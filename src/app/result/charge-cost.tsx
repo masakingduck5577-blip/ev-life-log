@@ -5,6 +5,7 @@ import { InfoBox } from '@/components/info-box';
 import { StatRow, StatTile } from '@/components/link-row';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { NIGHT_PLAN_PRICE } from '@/analysis/analyze';
 import { formatYen } from '@/lib/format';
 import { useRecording } from '@/recording/recording-context';
 import { useAnalysis } from '@/recording/use-analysis';
@@ -55,7 +56,7 @@ export default function ChargeCostScreen() {
       <Section title="もっと安くするなら">
         {own.nightPlanYen != null && own.nightPlanYen < own.totalYen ? (
           <ThemedText>
-            ・夜が安いプランにすると、{a.ev.days}日間で約{formatYen(own.totalYen - own.nightPlanYen)}安くなる見込みです（目安）。
+            ・夜間に充電する（{NIGHT_PLAN_PRICE}円/kWh の目安）と、{a.ev.days}日間で約{formatYen(own.totalYen - own.nightPlanYen)}安くなる見込みです。
           </ThemedText>
         ) : null}
         {own.publicYen > 0 && evInput.homeEnv !== 'none' ? (
@@ -64,7 +65,7 @@ export default function ChargeCostScreen() {
         {evInput.homeEnv === 'none' ? (
           <ThemedText>・お店の無料充電や、家に充電設備を付ける相談もできます。</ThemedText>
         ) : null}
-        <Button label="設定（電気料金・充電サービス）を変える" variant="secondary" onPress={() => router.push('/settings')} />
+        <Button label="料金を変更する" variant="secondary" onPress={() => router.push('/prices')} />
       </Section>
     </Screen>
   );
