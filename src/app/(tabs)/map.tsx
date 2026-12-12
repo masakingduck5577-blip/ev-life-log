@@ -57,10 +57,10 @@ const nearCenter = (v: MapView) => {
   return (p: { lat: number; lng: number }) => (p.lat - lat) ** 2 + ((p.lng - lng) * k) ** 2;
 };
 
-/** 会社の絞り込み（施設名から決める。src/data/chargers.ts の CHARGER_BRANDS） */
+/** お店・施設の絞り込み（施設名から決める。src/data/chargers.ts の CHARGER_BRANDS） */
 type BrandFilter = 'all' | ChargerBrand;
 const BRAND_OPTIONS: { value: BrandFilter; label: string }[] = [
-  { value: 'all', label: 'すべての会社' },
+  { value: 'all', label: 'すべてのお店・施設' },
   ...CHARGER_BRANDS.map((b) => ({ value: b.id as BrandFilter, label: b.label })),
   { value: 'other', label: 'その他' },
 ];
@@ -136,7 +136,7 @@ export default function MapScreen() {
     // 広い範囲では、通った道の近くだけ（ほかは出さない）
     if (view.zoom < ZOOM_ALL) return { pins: nearPins, state: 'far' as const, total: 0 };
     if (!prefsInBox(view).length) return { pins: nearPins, state: 'nodata' as const, total: 0 };
-    // 通った道の近く（nearPins）は別に出すので、ここでは除く。会社で絞るときは施設名が要るので詳細から選ぶ
+    // 通った道の近く（nearPins）は別に出すので、ここでは除く。お店・施設で絞るときは施設名が要るので詳細から選ぶ
     const list: ChargerPoint[] =
       brand === 'all'
         ? chargerPointsInBox(view).filter((p) => matchPoint(p, filter) && !nearIds.has(p.id))
@@ -215,7 +215,7 @@ export default function MapScreen() {
         ))}
       </View>
       <Select
-        label="会社"
+        label="お店・施設"
         value={brand}
         options={BRAND_OPTIONS}
         onChange={(v) => {
@@ -224,7 +224,7 @@ export default function MapScreen() {
         }}
       />
       <ThemedText type="note" color="sub">
-        会社は施設の名前から分けています。
+        施設の名前から分けています。
       </ThemedText>
       {days.length ? (
         <Select
