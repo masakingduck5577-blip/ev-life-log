@@ -170,10 +170,10 @@ export function nearestChargers(p: { lat: number; lng: number }, n = 5): { charg
   return [];
 }
 
-/* ---------- 会社ごとの絞り込み（充電マップ） ---------- */
+/* ---------- お店・施設ごとの絞り込み（充電マップ） ---------- */
 
 /**
- * 施設の会社。データに会社の欄はないので、施設名から決める（例：「ホンダカーズ」→ Honda、「Dr.Drive」「EneJet」→ ENEOS）。
+ * 施設のお店・施設（チェーンやディーラー、道の駅など）。データにその欄はないので、施設名から決める（例：「ホンダカーズ」→ Honda、「Dr.Drive」「EneJet」→ ENEOS）。
  * 名前から分からないものは「その他」。並びは充電マップの選択肢の順
  */
 export const CHARGER_BRANDS = [
