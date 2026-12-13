@@ -29,6 +29,10 @@ type Term = { value: string; tag: Tag; what: string };
 
 const n1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const n0 = (v: number) => Math.round(v).toLocaleString('ja-JP');
+/** 式の途中の電気の量は小数2けたまで（丸めた値で掛け算しても結果と合うように） */
+const n2 = (v: number) => (Math.round(v * 100) / 100).toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** 式の答え：1円単位 → 10円単位（結果の画面と同じ金額） */
+const yenThen10 = (v: number) => `${Math.round(v).toLocaleString('ja-JP')}円 → ${formatYen(v)}（10円単位）`;
 const fx = (v: number, d: number) => v.toFixed(d);
 const num = (v: number) => String(Math.round(v * 100) / 100);
 
@@ -82,8 +86,8 @@ export default function CalcScreen() {
   const feBase = ev.gasFeSource === 'real' ? ev.gasKmPerL : ev.gasFeSource === 'catalog' ? (settings.gasKmPerL ?? ev.gasKmPerL) : ev.gasCatalogKmPerL;
   const gasFormula =
     ev.gasFeSource === 'real'
-      ? `${n1(km)}km ÷ ${fx(feBase, 1)}km/L × ${num(input.gasPrice)}円 ＝ ${formatYen(cost.gas)}`
-      : `${n1(km)}km ÷（${fx(feBase, 1)}km/L × ${fx(p.gasReal, 2)}）× ${num(input.gasPrice)}円 ＝ ${formatYen(cost.gas)}`;
+      ? `${n1(km)}km ÷ ${fx(feBase, 1)}km/L × ${num(input.gasPrice)}円 ＝ ${yenThen10(cost.gas)}`
+      : `${n1(km)}km ÷（${fx(feBase, 1)}km/L × ${fx(p.gasReal, 2)}）× ${num(input.gasPrice)}円 ＝ ${yenThen10(cost.gas)}`;
   const gasTerms: Term[] = [
     { value: `${n1(km)}km`, tag: 'record', what: short > 0 ? `EVで走れた距離（車で走った${n1(ev.totalKm)}kmから、足りなかった${formatKm(short)}kmを除く）` : '車で走った距離（車と判定した移動だけ）' },
     {
@@ -103,9 +107,9 @@ export default function CalcScreen() {
   // 電気の量（走った月ごと）
   const kwhLines = months.map(
     (m) =>
-      `${months.length > 1 ? `${m.month}月 ` : ''}${n1(m.km)}km × ${ev.ev.whPerKm}Wh/km ÷（${fx(p.evA, 3)} × ${fx(m.factor / p.evA, 2)}）＝ ${n1(m.kwh)}kWh`,
+      `${months.length > 1 ? `${m.month}月 ` : ''}${n1(m.km)}km × ${ev.ev.whPerKm}Wh/km ÷ 1,000 ÷（${fx(p.evA, 3)} × ${fx(m.factor / p.evA, 2)}）＝ ${n2(m.kwh)}kWh`,
   );
-  if (months.length > 1) kwhLines.push(`合計 ${n1(normal.usedKwh)}kWh`);
+  if (months.length > 1) kwhLines.push(`合計 ${n2(normal.usedKwh)}kWh`);
   const kwhTerms: Term[] = [
     { value: `${n1(km)}km`, tag: 'record', what: short > 0 ? 'EVで走れた距離' : '車で走った距離' },
     { value: `${ev.ev.whPerKm}Wh/km`, tag: 'maker', what: `${ev.ev.name}のカタログ電費（1km走るのに使う電気）` },
@@ -118,7 +122,7 @@ export default function CalcScreen() {
   ];
 
   // 電気代（家の充電だけ。外での充電は計算に入れない）
-  const splitLines = [`家 ${n1(cost.homeKwh)}kWh × ${num(input.homePrice)}円 ＝ ${formatYen(cost.ev)}`];
+  const splitLines = [`家 ${n2(cost.homeKwh)}kWh × ${num(input.homePrice)}円 ＝ ${yenThen10(cost.ev)}`];
   const priceTerms: Term[] = [{ value: `${num(input.homePrice)}円`, tag: tags.homePrice, what: '家の電気 1kWhの値段' }];
 
   // 家での充電
@@ -153,7 +157,7 @@ export default function CalcScreen() {
         title="走るのに使う電気"
         lines={kwhLines}
         terms={kwhTerms}
-        note={months.length > 1 ? '走った月ごとに、その月の係数で計算しています。' : undefined}
+        note={['÷ 1,000 は、Wh を kWh にするためです（1kWh ＝ 1,000Wh）。', months.length > 1 ? '走った月ごとに、その月の係数で計算しています。' : ''].filter(Boolean).join('\n')}
       />
     ),
     elec: (
@@ -200,6 +204,9 @@ export default function CalcScreen() {
       <Section title="この計算について" icon={{ sf: 'info.circle', md: 'info' }}>
         <ThemedText type="note" color="sub">
           {`電費の補正と季節の係数は、萌芽チームが研究を参考に作った実証用の目安です（モデル ${MODEL_VERSION}）。国や Honda が決めた係数・宇都宮での実測・車の性能の保証ではありません。車の価格や電気の基本料金は含みません。`}
+        </ThemedText>
+        <ThemedText type="note" color="sub">
+          {'シミュレーションの1年の金額とは、計算の条件が3つ違うため、少し違います。①1年の距離：ここは記録した日の距離 × 365日、シミュレーションは100km単位に丸めた1年の距離。②季節：ここは記録した月の係数、シミュレーションは1年の平均。③充電：ここは家の充電だけ、シミュレーションは家80%・外20%（外は1kWh 60円で、家より高い）。'}
         </ThemedText>
       </Section>
     </Screen>

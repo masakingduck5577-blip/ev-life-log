@@ -26,11 +26,12 @@ const STEPS = ['「はじめる」から記録を始める', 'スマホを持っ
  * 「はじめる」で、実測するか・テストデータで試すかを選ぶ画面へ（src/app/onboarding/choose.tsx）。
  */
 export default function WelcomeScreen() {
-  const { onboarded, startedAt, stoppedAt } = useRecording();
+  const { onboarded, startedAt, stoppedAt, mode } = useRecording();
 
   return (
     <Screen title="EVライフログ" footer={<Button label="はじめる" onPress={() => router.push('/onboarding/choose')} />}>
-      {onboarded && startedAt != null ? (
+      {/* お試しデータのときは出さない（本当に記録していると思われないように） */}
+      {onboarded && startedAt != null && mode === 'device' ? (
         stoppedAt == null ? (
           <InfoBox tone="ok" title="記録は続いています">
             「はじめる」→「実測する」で記録へ進めます。記録は消えません。

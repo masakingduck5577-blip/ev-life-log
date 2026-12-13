@@ -5,6 +5,13 @@
  * 入力の値を復元する（memo.js の restoreFromLink）。使えるキーは memo.js の SHARE_KEYS。
  */
 
+/**
+ * シミュレーターと相談メモ（記録の結果）で、1年の金額が少し違う理由（短い説明）。
+ * シミュレーター：1年の距離は100km単位・季節は1年の平均・充電は家80%と外20%（外は高い）。
+ * 記録の結果：記録した日の距離 × 365日・記録した月の季節・家の充電だけ。
+ */
+export const SIMULATOR_DIFF_NOTE = '相談メモの1年の金額とは、季節（1年の平均）と外での充電（2割）の条件が違うため、少し違います。';
+
 export const SIMULATOR_BASE_URL = 'https://masakingduck5577-blip.github.io/ev-life-simulator/';
 
 /** 記録の結果からシミュレーターへ渡す値 */
