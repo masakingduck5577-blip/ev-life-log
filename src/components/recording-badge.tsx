@@ -21,6 +21,8 @@ export function RecordingBadge({ status }: { status: RecordingStatus }) {
   const { location } = usePermissions();
   // ブラウザ・テストデータでは許可を見ない
   const permissionOk = IS_WEB || mode === 'test' || location == null || location === 'always';
+  // お試しデータでは出さない（本当に位置を記録していると思われないように。お試しは上の帯で伝える）
+  if (mode === 'test') return null;
   const on = status === 'recording' && permissionOk;
 
   if (on) {

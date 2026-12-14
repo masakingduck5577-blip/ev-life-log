@@ -128,7 +128,13 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
               yen={ev.cost.ev}
               share={ev.cost.ev / max}
               barColor={Colors.ev}
-              notes={[{ icon: { sf: 'house', md: 'home' }, label: '家で充電', value: `${ev.normal.homeCharges}回` }]}
+              // 家の充電だけで足りる人には回数を出さない（「週に○回も充電が要る」と思われないように）。
+              // 足りない人には、外での充電が必要だった日を出す（外での充電は計算に入れないので、回数ではなく日数）
+              notes={
+                ev.normal.shortDays > 0
+                  ? [{ icon: { sf: 'ev.charger', md: 'ev_station' }, label: '外での充電が必要だった日', value: `${ev.normal.shortDays}日` }]
+                  : []
+              }
             />
           </View>
           <CalcLinks />
@@ -285,7 +291,10 @@ export function BatterySection({ result }: { result: AnalysisResult }) {
       {/* グラフの大事な数字は、文字でも出す（色だけで伝えない） */}
       <View>
         <ResultRow label="最も減ったとき" value={`${Math.round(low.minSoc)}%`} sub={formatShortDate(low.dayStart)} />
-        <ResultRow label="家での充電" value={`${normal.homeCharges}回`} />
+        {/* 家の充電の回数は出さない。足りない人にだけ、外での充電が必要だった日を出す */}
+        {normal.shortDays > 0 ? (
+          <ResultRow label="外での充電が必要だった日" value={`${normal.shortDays}日`} sub={`あと約${formatKm(normal.shortKm)}km分`} />
+        ) : null}
       </View>
       {/* 0%になった日：赤い印と「足りません（あと約○km分）」（色だけにしない） */}
       {normal.days.filter((d) => d.shortKm > 0).map((d) => (

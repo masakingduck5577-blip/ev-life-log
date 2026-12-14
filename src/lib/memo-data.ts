@@ -110,12 +110,12 @@ export function buildMemoData(input: {
     shortKm: b?.shortKm ?? 0,
   }));
   const homeCharge = s.homeEnv !== 'none';
-  const homeN = homeCharge ? ev.normal.homeCharges : 0;
   const level = ev.verdict.level;
   const n = ev.normal;
   const enough =
+    // 家の充電の回数は出さない（「週に○回も充電が要る」と思われないように。回数は「計算のしかた」に出す）
     level === 'ok'
-      ? `足りた（家で${homeN}回）`
+      ? '足りた'
       : level === 'tight'
         ? `ぎりぎり（${n.lowDays}日、${SAFE_SOC}%を下回った）`
         : level === 'short'

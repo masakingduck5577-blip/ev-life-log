@@ -6,6 +6,7 @@ import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, MinTouch, Spacing, themed } from '@/constants/theme';
 import { useFrozenSimulatorUrl } from '@/recording/use-frozen-url';
+import { SIMULATOR_DIFF_NOTE } from '@/lib/simulator';
 
 /** 読み込みにこれ以上かかったら、表示できなかったとみなしてリンクを出す */
 const LOAD_TIMEOUT_MS = 10000;
@@ -18,7 +19,7 @@ export default function SimulationScreen() {
     <View style={styles.root}>
       <View style={styles.bar}>
         <ThemedText type="note" color="sub" style={styles.barText}>
-          記録の結果（1年の距離・EV・自宅の充電）を入れて開いています
+          記録の結果（1年の距離・EV・自宅の充電）を入れて開いています。{SIMULATOR_DIFF_NOTE}
         </ThemedText>
         {url ? (
           <a href={url} target="_blank" rel="noopener" style={linkStyle}>

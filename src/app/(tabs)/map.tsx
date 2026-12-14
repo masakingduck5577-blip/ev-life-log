@@ -263,7 +263,7 @@ export default function MapScreen() {
       {detail ? <ChargerPanel c={detail} near={nearIds.has(detail.id)} onClose={() => setSelected(null)} /> : null}
       <MapLegend here={here.state === 'done'} />
       <ThemedText type="note" color="sub">
-        青い線は、あなたが車で通った道です。
+        太い線は、あなたが車で通った道です。
       </ThemedText>
       <ThemedText type="note" color="sub">
         {CHARGER_ATTRIBUTION}

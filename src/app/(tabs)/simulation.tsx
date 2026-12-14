@@ -7,6 +7,7 @@ import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing, themed } from '@/constants/theme';
 import { useFrozenSimulatorUrl } from '@/recording/use-frozen-url';
+import { SIMULATOR_DIFF_NOTE } from '@/lib/simulator';
 
 /**
  * アプリの中で開くときだけ隠すもの（Web 版シミュレーターそのものは変えない）：
@@ -40,6 +41,11 @@ export default function SimulationScreen() {
 
   return (
     <View style={[styles.safe, { paddingTop: insets.top }]}>
+      <View style={styles.note}>
+        <ThemedText type="note" color="sub">
+          {SIMULATOR_DIFF_NOTE}
+        </ThemedText>
+      </View>
       {changed ? (
         <View style={styles.changed}>
           <ThemedText type="note" style={{ flex: 1 }}>
@@ -87,6 +93,12 @@ const styles = themed(() =>
     web: {
       flex: 1,
       backgroundColor: Colors.panel,
+    },
+    note: {
+      paddingHorizontal: Spacing.three,
+      paddingVertical: Spacing.one,
+      borderBottomWidth: 1,
+      borderBottomColor: Colors.line,
     },
     changed: {
       flexDirection: 'row',

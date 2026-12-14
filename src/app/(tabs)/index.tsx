@@ -1,3 +1,4 @@
+import * as WebBrowser from 'expo-web-browser';
 import { router } from 'expo-router';
 
 import { dayNeedsCheck } from '@/analysis/alive';
@@ -20,6 +21,7 @@ import { ThemedText } from '@/components/themed-text';
 import { jstDayNumber } from '@/lib/format';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import { useAnalysis } from '@/recording/use-analysis';
+import { RENTAL_URL } from '@/constants/links';
 
 /**
  * 記録タブ：7日間のリング → 記録中（走った距離と運転の回数）→ 毎日の記録 → 結果（下へスクロールで見る）
@@ -106,6 +108,14 @@ export default function RecordScreen() {
           ) : null}
 
           {result && result.analysis.carTripCount > 0 && result.analysis.ev.verdict.level !== 'noHome' ? <Co2Section result={result} /> : null}
+
+          {/* 結果を見たあと、チームのEVレンタカー（EVトライアル）で実際に乗ってみる。EVに乗っている人には出さない */}
+          {result && result.analysis.carTripCount > 0 && !ownEv ? (
+            <Section title="実際にEVに乗ってみる" icon={{ sf: 'car', md: 'directions_car' }}>
+              <ThemedText color="sub">EVのレンタカーを予約して、ふだんの道を走ってみられます。</ThemedText>
+              <Button label="EVのレンタカーを見る" onPress={() => void WebBrowser.openBrowserAsync(RENTAL_URL)} />
+            </Section>
+          ) : null}
         </>
       )}
 

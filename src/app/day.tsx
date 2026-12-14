@@ -20,6 +20,9 @@ import { formatDuration, formatShortDate, formatTime, fromDateKey } from '@/lib/
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import { useAnalysis } from '@/recording/use-analysis';
 
+/** 1日の画面の距離は小数1けた（移動ごとの距離を足すと、合計と合うように） */
+const km1 = (km: number) => km.toFixed(1);
+
 /** 1日の記録（/day?date=2026-11-18）：日付・距離・運転の回数 → 移動の一覧 → EVだったら（見本 v4 の C） */
 export default function DayScreen() {
   const { date } = useLocalSearchParams<{ date: string }>();
@@ -62,8 +65,8 @@ export default function DayScreen() {
 
   return (
     <Screen title={title} back>
-      <View style={styles.summary} accessible accessibilityLabel={`${Math.round(day.carKm)}km、運転${day.carTrips.length}回`}>
-        <ThemedText style={styles.bigKm}>{Math.round(day.carKm)}</ThemedText>
+      <View style={styles.summary} accessible accessibilityLabel={`${km1(day.carKm)}km、運転${day.carTrips.length}回`}>
+        <ThemedText style={styles.bigKm}>{km1(day.carKm)}</ThemedText>
         <ThemedText color="sub">km</ThemedText>
         <ThemedText color="sub" style={{ marginLeft: Spacing.two }}>
           運転{day.carTrips.length}回
@@ -75,7 +78,7 @@ export default function DayScreen() {
           <RouteMap label={`${title}の経路と、近くの充電スポットの地図`} fitKey={`day-${dayStart}`} height={300} paths={paths} markers={markers} />
           <MapLegend />
           <ThemedText type="note" color="sub">
-            青い線は車で通った道、点線は車ではない移動です。印は、車で通った道から500m以内の充電スポットです。
+            太い線は車で通った道、点線は車ではない移動です。印は、車で通った道から500m以内の充電スポットです。
           </ThemedText>
           {spots.length === 0 ? (
             <ThemedText color="sub">この日に通った道の近くに、充電スポットはありませんでした。</ThemedText>
@@ -196,7 +199,7 @@ function TripRow({
             </ThemedText>
           </View>
         </View>
-        <ThemedText type="bold">{t.distanceKm < 10 ? t.distanceKm.toFixed(1) : Math.round(t.distanceKm)}km</ThemedText>
+        <ThemedText type="bold">{km1(t.distanceKm)}km</ThemedText>
       </View>
       {changed ? (
         <ThemedText type="note" color="sub">
