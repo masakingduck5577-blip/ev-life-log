@@ -65,3 +65,20 @@ export const LINE = themed(() => ({
 /** 地図の印（影をつけて、地図の上で見やすくする） */
 export const pinHtml = (kind: MapMarker['kind']) =>
   `<div style="width:${PIN[kind].size}px;height:${PIN[kind].size}px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))">${pinSvg(kind)}</div>`;
+
+/**
+ * 近くの印をまとめた丸（数字はまとめた数）。押すと拡大して広がる。
+ * 色は紺（テストデータでは赤ピンク）。押しやすいように 44px。
+ */
+export const CLUSTER_SIZE = 44;
+export const clusterHtml = (count: number | string) =>
+  `<div style="width:${CLUSTER_SIZE}px;height:${CLUSTER_SIZE}px;border-radius:50%;background:${Colors.navy};border:3px solid #FFFFFF;box-sizing:border-box;` +
+  `display:flex;align-items:center;justify-content:center;color:#FFFFFF;font:700 16px/1 sans-serif;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))">${count}</div>`;
+
+/** まとめ方（ブラウザ版とスマホ版で同じ） */
+export const CLUSTER_OPTIONS = {
+  maxClusterRadius: 48,
+  disableClusteringAtZoom: 15,
+  showCoverageOnHover: false,
+  spiderfyOnMaxZoom: false,
+};

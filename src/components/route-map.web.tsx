@@ -1,11 +1,12 @@
 import 'leaflet/dist/leaflet.css';
+import 'leaflet.markercluster/dist/MarkerCluster.css';
 
 import type * as Leaflet from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 
 import { Colors, Radius } from '@/constants/theme';
 
-import { ATTRIBUTION, CENTER, LINE, PIN, pinHtml, TILE_URL } from './map-style';
+import { ATTRIBUTION, CENTER, CLUSTER_OPTIONS, CLUSTER_SIZE, clusterHtml, LINE, PIN, pinHtml, TILE_URL } from './map-style';
 import type { MapMarker, MapPath, MapView, RouteMapProps } from './route-map.types';
 
 export type { MapMarker, MapPath } from './route-map.types';
@@ -15,7 +16,7 @@ type Refs = {
   map: Leaflet.Map;
   layer: Leaflet.LayerGroup;
   /** 見えている範囲に合わせて入れ替える印 */
-  live: Leaflet.LayerGroup;
+  live: Leaflet.MarkerClusterGroup;
 };
 
 function markerOf(L: typeof Leaflet, mk: MapMarker, withPopup = true) {
@@ -100,15 +101,23 @@ export function RouteMap({
   useEffect(() => {
     let cancelled = false;
     let made: Leaflet.Map | null = null;
-    void import('leaflet').then((mod) => {
+    void import('leaflet').then(async (mod) => {
       const L = (mod as unknown as { default?: typeof Leaflet }).default ?? (mod as unknown as typeof Leaflet);
+      // まとめる部品は、全体の L に足される
+      (globalThis as unknown as { L: typeof Leaflet }).L = L;
+      await import('leaflet.markercluster');
       if (cancelled || !el.current) return;
       made = L.map(el.current, { center: CENTER, zoom: 12, scrollWheelZoom: false });
       L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 18, minZoom: 5 }).addTo(made);
       const m = made;
       // 動かす・拡大するたびに、見えている範囲を知らせる
       m.on('moveend', () => viewRef.current?.(viewOf(m)));
-      setRefs({ L, map: m, layer: L.layerGroup().addTo(m), live: L.layerGroup().addTo(m) });
+      setRefs({ L, map: m, layer: L.layerGroup().addTo(m), live: L.markerClusterGroup({
+          ...CLUSTER_OPTIONS,
+          iconCreateFunction: (c) =>
+            L.divIcon({ className: '', iconSize: [CLUSTER_SIZE, CLUSTER_SIZE], html: clusterHtml(c.getChildCount()) }),
+        }).addTo(m),
+      });
       viewRef.current?.(viewOf(m));
     });
     return () => {
@@ -126,7 +135,7 @@ export function RouteMap({
   useEffect(() => {
     if (!refs) return;
     refs.live.clearLayers();
-    for (const mk of layerMarkers ?? []) markerOf(refs.L, mk, false).on('click', () => selectRef.current?.(mk.id)).addTo(refs.live);
+    refs.live.addLayers((layerMarkers ?? []).map((mk) => markerOf(refs.L, mk, false).on('click', () => selectRef.current?.(mk.id))));
   }, [refs, layerMarkers]);
 
   // 今いる場所に合わせる（key が変わったときだけ）

@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.0.29",
+    "@types/leaflet.markercluster": "^1.5.6",
     "expo": "~58.0.26",
     "expo-battery": "~58.0.4",
     "expo-constants": "~58.0.15",
@@ -28,6 +29,7 @@
     "expo-web-browser": "~58.1.0",
     "html2canvas-pro": "^2.6.6",
     "leaflet": "^1.9.4",
+    "leaflet.markercluster": "~1.5.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",

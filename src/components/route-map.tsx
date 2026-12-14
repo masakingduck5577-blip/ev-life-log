@@ -4,13 +4,15 @@ import { WebView } from 'react-native-webview';
 
 import { Colors, Radius } from '@/constants/theme';
 
-import { ATTRIBUTION, CENTER, LINE, PIN, pinHtml, TILE_URL } from './map-style';
+import { ATTRIBUTION, CENTER, CLUSTER_OPTIONS, CLUSTER_SIZE, clusterHtml, LINE, PIN, pinHtml, TILE_URL } from './map-style';
 import type { MapMarker, RouteMapProps } from './route-map.types';
 
 export type { MapMarker, MapPath } from './route-map.types';
 
 /** ブラウザ版（package.json の leaflet）と同じ版 */
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist';
+/** 近くの印をまとめる部品（package.json の leaflet.markercluster と同じ版） */
+const CLUSTER = 'https://unpkg.com/leaflet.markercluster@1.5.3/dist';
 
 /**
  * 地図（スマホ）：WebView の中で、ブラウザ版と同じ Leaflet ＋ 地理院タイルを出す。
@@ -124,10 +126,12 @@ function buildHtml(data: unknown): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="stylesheet" href="${LEAFLET}/leaflet.css">
+<link rel="stylesheet" href="${CLUSTER}/MarkerCluster.css">
 <style>html,body,#map{margin:0;height:100%;background:${Colors.bg}}</style>
 </head><body>
 <div id="map"></div>
 <script src="${LEAFLET}/leaflet.js"></script>
+<script src="${CLUSTER}/leaflet.markercluster.js"></script>
 <script>
 (function () {
   var data = ${json};
@@ -159,12 +163,18 @@ function buildHtml(data: unknown): string {
     if (m.fit) bounds.push([m.lat, m.lng]);
   });
   // 見えている範囲に合わせて入れ替える印（アプリから渡される）
-  var live = L.layerGroup().addTo(map);
+  // 近くの印は数字の丸にまとめる（押すと拡大して広がる）
+  var clusterHtml = ${JSON.stringify(clusterHtml('{n}'))};
+  var live = L.markerClusterGroup(Object.assign(${JSON.stringify(CLUSTER_OPTIONS)}, {
+    iconCreateFunction: function (c) {
+      return L.divIcon({ className: '', iconSize: [${CLUSTER_SIZE}, ${CLUSTER_SIZE}], html: clusterHtml.replace('{n}', String(c.getChildCount())) });
+    },
+  })).addTo(map);
   window.__setLive = function (list) {
     live.clearLayers();
-    list.forEach(function (m) {
-      marker(m, true).on('click', function () { post({ type: 'select', id: m.id }); }).addTo(live);
-    });
+    live.addLayers(list.map(function (m) {
+      return marker(m, true).on('click', function () { post({ type: 'select', id: m.id }); });
+    }));
   };
   function report() {
     var b = map.getBounds();
