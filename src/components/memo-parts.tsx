@@ -90,33 +90,66 @@ const PAD_B = 28;
 /** 画面で1日に使う幅（これより狭くなるときは横にスクロール） */
 const APP_DAY_W = 64;
 
-function Chart({ daily, width, height, a4, battery = true }: { daily: MemoData['daily']; width: number; height: number; a4?: boolean; battery?: boolean }) {
+/** 目盛りの数字。左は距離（km）、右は電池（%）。高さの決まりは Chart と同じ */
+function AxisLabels({ side, x, kmMax, height, font, battery }: { side: 'left' | 'right'; x: number; kmMax: number; height: number; font: number; battery: boolean }) {
+  const plotH = height - PAD_T - PAD_B;
+  const y = (f: number) => PAD_T + plotH * (1 - f) + 4;
+  if (side === 'left') {
+    return [0, 0.5, 1].map((f) => (
+      <SvgText key={`l${f}`} x={x} y={y(f)} fontSize={font} fontFamily={SVG_FONT} textAnchor="end" fill={Colors.sub}>
+        {String(Math.round(kmMax * f))}
+      </SvgText>
+    ));
+  }
+  if (!battery) return null;
+  return [0, 50, 100].map((p) => (
+    <SvgText key={`r${p}`} x={x} y={y(p / 100)} fontSize={font} fontFamily={SVG_FONT} fill={Colors.sub}>
+      {`${p}%`}
+    </SvgText>
+  ));
+}
+
+/**
+ * 日付を何日おきに出すか（1＝毎日）。1日の幅に日付（「12/5(土)」）が入らないときは間引く。
+ * 最後の日も見えるよう、最後の日から数えて間引く。
+ */
+export function dateStep(slot: number, font: number): number {
+  const labelW = font * 4.4;
+  return Math.max(1, Math.ceil(labelW / Math.max(1, slot)));
+}
+
+type ChartProps = {
+  daily: MemoData['daily'];
+  width: number;
+  height: number;
+  a4?: boolean;
+  battery?: boolean;
+  /** 左右の目盛りの数字を描くか（画面では、目盛りを横にスクロールしない別の部品に描く） */
+  axisLabels?: boolean;
+  padL?: number;
+  padR?: number;
+};
+
+function Chart({ daily, width, height, a4, battery = true, axisLabels = true, padL = PAD_L, padR = PAD_R }: ChartProps) {
   const n = Math.max(1, daily.length);
-  const plotW = width - PAD_L - PAD_R;
+  const plotW = width - padL - padR;
   const plotH = height - PAD_T - PAD_B;
   const kmMax = niceMax(Math.max(0, ...daily.map((d) => d.km)));
   const slot = plotW / n;
   const barW = Math.min(slot * 0.55, 64);
   const yKm = (km: number) => PAD_T + plotH * (1 - km / kmMax);
   const yPct = (p: number) => PAD_T + plotH * (1 - p / 100);
-  const cx = (i: number) => PAD_L + slot * (i + 0.5);
+  const cx = (i: number) => padL + slot * (i + 0.5);
   const font = a4 ? 11 : 13;
+  const step = dateStep(slot, font);
   const socPts = battery ? daily.map((d, i) => (d.minSoc != null ? `${cx(i)},${yPct(d.minSoc)}` : null)).filter((p): p is string => p != null) : [];
   return (
     <Svg width={width} height={height}>
       {[0, 0.5, 1].map((f) => (
-        <Line key={f} x1={PAD_L} x2={width - PAD_R} y1={PAD_T + plotH * (1 - f)} y2={PAD_T + plotH * (1 - f)} stroke={Colors.line} strokeWidth={1} />
+        <Line key={f} x1={padL} x2={width - padR} y1={PAD_T + plotH * (1 - f)} y2={PAD_T + plotH * (1 - f)} stroke={Colors.line} strokeWidth={1} />
       ))}
-      {[0, 0.5, 1].map((f) => (
-        <SvgText key={`l${f}`} x={PAD_L - 6} y={PAD_T + plotH * (1 - f) + 4} fontSize={font} fontFamily={SVG_FONT} textAnchor="end" fill={Colors.sub}>
-          {String(Math.round(kmMax * f))}
-        </SvgText>
-      ))}
-      {(battery ? [0, 50, 100] : []).map((p) => (
-        <SvgText key={`r${p}`} x={width - PAD_R + 6} y={yPct(p) + 4} fontSize={font} fontFamily={SVG_FONT} fill={Colors.sub}>
-          {`${p}%`}
-        </SvgText>
-      ))}
+      {axisLabels ? <AxisLabels side="left" x={padL - 6} kmMax={kmMax} height={height} font={font} battery={battery} /> : null}
+      {axisLabels ? <AxisLabels side="right" x={width - padR + 6} kmMax={kmMax} height={height} font={font} battery={battery} /> : null}
       {daily.map((d, i) => {
         const top = yKm(d.km);
         return (
@@ -124,7 +157,7 @@ function Chart({ daily, width, height, a4, battery = true }: { daily: MemoData['
         );
       })}
       {/* 安心ライン 20%（赤の点線） */}
-      {battery ? <Line x1={PAD_L} x2={width - PAD_R} y1={yPct(20)} y2={yPct(20)} stroke={Colors.safeLine} strokeWidth={1.5} strokeDasharray="5 4" /> : null}
+      {battery ? <Line x1={padL} x2={width - padR} y1={yPct(20)} y2={yPct(20)} stroke={Colors.safeLine} strokeWidth={1.5} strokeDasharray="5 4" /> : null}
       {/* 距離の数字。点線と重なるときは点線の下（入らなければ上）へずらし、白いふちで線の上でも読めるようにする */}
       {daily.map((d, i) => {
         const y = kmLabelY(yKm(d.km), PAD_T + plotH, battery ? yPct(20) : null, font);
@@ -155,11 +188,13 @@ function Chart({ daily, width, height, a4, battery = true }: { daily: MemoData['
           <Circle key={`c${d.dayStart}`} cx={cx(i)} cy={yPct(d.minSoc)} r={5} fill="#FFFFFF" stroke={Colors.navy} strokeWidth={2} />
         ),
       )}
-      {daily.map((d, i) => (
-        <SvgText key={`d${d.dayStart}`} x={cx(i)} y={height - 8} fontSize={font} fontFamily={SVG_FONT} textAnchor="middle" fill={Colors.sub}>
-          {formatShortDate(d.dayStart).replace('（', '(').replace('）', ')')}
-        </SvgText>
-      ))}
+      {daily.map((d, i) =>
+        (n - 1 - i) % step !== 0 ? null : (
+          <SvgText key={`d${d.dayStart}`} x={cx(i)} y={height - 8} fontSize={font} fontFamily={SVG_FONT} textAnchor="middle" fill={Colors.sub}>
+            {formatShortDate(d.dayStart).replace('（', '(').replace('）', ')')}
+          </SvgText>
+        ),
+      )}
     </Svg>
   );
 }
@@ -232,15 +267,27 @@ export function DailyChart({ daily, a4, width, battery = true }: { daily: MemoDa
       </MemoCard>
     );
   }
-  const chartW = Math.max(boxW, daily.length * APP_DAY_W + PAD_L + PAD_R);
+  // 目盛りの数字は左右に固定し、間のグラフだけ横にスクロールする（日数が多くても目盛りが見える）
+  const H = 220;
+  const kmMax = niceMax(Math.max(0, ...daily.map((d) => d.km)));
+  const innerBox = Math.max(0, boxW - PAD_L - PAD_R);
+  const innerW = Math.max(innerBox, daily.length * APP_DAY_W);
   return (
     <MemoCard title={title}>
       <Legend battery={battery} empty={empty} />
       <View onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))} accessible accessibilityLabel={label}>
         {boxW > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={chartW > boxW}>
-            <Chart daily={daily} width={chartW} height={220} battery={battery} />
-          </ScrollView>
+          <View style={styles.chartRow}>
+            <Svg width={PAD_L} height={H}>
+              <AxisLabels side="left" x={PAD_L - 6} kmMax={kmMax} height={H} font={13} battery={battery} />
+            </Svg>
+            <ScrollView horizontal showsHorizontalScrollIndicator={innerW > innerBox} style={{ width: innerBox }}>
+              <Chart daily={daily} width={innerW} height={H} battery={battery} axisLabels={false} padL={0} padR={0} />
+            </ScrollView>
+            <Svg width={PAD_R} height={H}>
+              <AxisLabels side="right" x={6} kmMax={kmMax} height={H} font={13} battery={battery} />
+            </Svg>
+          </View>
         ) : null}
       </View>
     </MemoCard>
@@ -533,6 +580,7 @@ const styles = themed(() =>
       color: Colors.ev,
       fontWeight: 700,
     },
+    chartRow: { flexDirection: 'row' },
     legend: {
       flexDirection: 'row',
       flexWrap: 'wrap',
