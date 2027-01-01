@@ -9,7 +9,7 @@ import { SettingsForm } from '@/components/settings-form';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { usePermissions } from '@/lib/use-permissions';
-import type { CarType } from '@/recording/engine';
+import { CAR_TYPES, visibleCar } from '@/recording/settings';
 import { useRecording, useRecordingActions } from '@/recording/recording-context';
 
 /**
@@ -48,18 +48,13 @@ function StopRecording() {
   return null;
 }
 
-const CAR_TYPES: { value: CarType; title: string }[] = [
-  { value: 'gas', title: 'ガソリン車' },
-  { value: 'ownEv', title: 'EV' },
-];
-
 /** 設定：位置とお知らせの許可、車と住まい（初期設定と同じ内容） */
 export default function SettingsScreen() {
   const { settings, carType, answers } = useRecording();
   const actions = useRecordingActions();
   const { location, notification } = usePermissions();
   // 代車・レンタカーのEV（前の版で選べた）は、ガソリン車と同じ扱いで出す
-  const car: CarType = carType === 'ownEv' ? 'ownEv' : 'gas';
+  const car = visibleCar(carType);
 
   return (
     <Screen title="設定" back>

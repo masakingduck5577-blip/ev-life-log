@@ -33,6 +33,10 @@ export function formatTime(ms: number): string {
   return `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
 
+export function formatFuelEconomy(kmPerL: number): string {
+  return kmPerL.toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + 'km/L';
+}
+
 export function formatNumber(n: number): string {
   return n.toLocaleString('ja-JP');
 }

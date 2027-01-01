@@ -53,10 +53,12 @@ const styles = themed(() =>
       gap: Spacing.two,
     },
     column: {
-      gap: Spacing.two,
+      gap: 6,
     },
     itemVertical: {
       flex: 0,
+      minHeight: MinTouch,
+      borderColor: Colors.evLight,
     },
     item: {
       flex: 1,

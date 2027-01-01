@@ -43,7 +43,7 @@ export default function SimulationScreen() {
     <View style={[styles.safe, { paddingTop: insets.top }]}>
       <View style={styles.note}>
         <ThemedText type="note" color="sub">
-          {SIMULATOR_DIFF_NOTE}
+          充電設備の有無はこちらで選べます。{SIMULATOR_DIFF_NOTE}
         </ThemedText>
       </View>
       {changed ? (

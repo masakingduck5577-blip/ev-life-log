@@ -122,4 +122,18 @@ export const MODEL = SIM.model;
 export const CHARGERS = SIM.chargers;
 export const DEFAULT_EV = 'n-one-e';
 
+// 比較車は燃費のみの参考。購入費用や税区分には使わない。
+export const HV_REFERENCES = {
+  fit: { name: 'フィット e:HEV CROSSTAR（FF）', kmPerL: GASES.fit.kmPerL, url: 'https://www.honda.co.jp/Fit/common/pdf/fit_spec_list.pdf' },
+  zrv: { name: 'ZR-V e:HEV Z（FF）', kmPerL: GASES.zrv.kmPerL, url: 'https://www.honda.co.jp/ZR-V/common/pdf/zrv_spec_list.pdf' },
+  freed: { name: 'フリード e:HEV CROSSTAR（5人乗り・FF）', kmPerL: 25.3, url: 'https://www.honda.co.jp/FREED/common/pdf/freed_spec_list.pdf' },
+};
+const HV_BY_EV: Record<string, keyof typeof HV_REFERENCES> = {
+  'n-one-e': 'fit', 'super-one': 'fit', insight: 'zrv', 'n-van-e': 'freed',
+};
+export function fuelReference(evKey: string, gasType: 'gas' | 'hv' = 'gas'): { name: string; kmPerL: number } {
+  if (gasType === 'hv') return HV_REFERENCES[HV_BY_EV[evKey] ?? 'fit'];
+  return GASES[(EVS[evKey] ?? EVS[DEFAULT_EV]).rival] ?? GASES['n-one'];
+}
+
 export const isHondaCharge = (c: Charger) => c.network === 'Honda Charge';

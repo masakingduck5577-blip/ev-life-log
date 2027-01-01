@@ -5,11 +5,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { formatKm, HOME_MIN_PARK_MIN, SAFE_SOC, TANK_L, type EvResult } from '@/analysis/ev';
 import { DEFAULT_CALC, MODEL_VERSION } from '@/analysis/model';
 import { Button } from '@/components/button';
+import { Icon } from '@/components/icon';
 import { InfoBox } from '@/components/info-box';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { TrialForm } from '@/components/trial-form';
 import { Colors, Radius, Spacing, themed } from '@/constants/theme';
+import { formatChargeGap } from '@/lib/charge-gap';
 import { MODEL, PARAMS } from '@/data/simulator';
 import { formatDate, formatShortDate, formatYen, roundYen } from '@/lib/format';
 import { useRecording, useRecordingActions } from '@/recording/recording-context';
@@ -130,7 +132,7 @@ export default function CalcScreen() {
     `家に${HOME_MIN_PARK_MIN}分以上止めて、電池が減っていたとき → ${normal.homeCharges}回`,
     `　1回に入る電気 ＝ 止めた時間 × ${num(p.homeKw)}kW（100%まで）`,
     '外での充電は計算に入れません。足りないときは0%で止め、0%になったあとに走った距離を「足りなかった分」として数えます。',
-    ...(short > 0 ? [`足りなかった分：${normal.shortDays}日・約${formatKm(short)}km（約${n1(normal.shortKwh)}kWh）`] : []),
+    ...(short > 0 ? [`不足した${normal.shortDays}日間の合計は約${n1(normal.shortKwh)}kWh。${formatChargeGap(normal, p.homeKw)}`] : []),
   ];
   const chargeTerms: Term[] = [{ value: `${num(p.homeKw)}kW`, tag: tags.homeKw, what: '家の充電の速さ（200Vの普通充電）' }];
 
@@ -232,8 +234,8 @@ function PartButtons({ value, onChange }: { value: PartKey; onChange: (v: PartKe
         const on = p.key === value;
         return (
           <Pressable key={p.key} role="radio" aria-checked={on} onPress={() => onChange(p.key)} style={[styles.partBtn, on && styles.partOn]}>
-            <ThemedText type="bold" style={{ color: on ? Colors.onEv : Colors.ink, textAlign: 'center' }}>
-              {on ? '✓ ' : ''}
+            {on ? <Icon sf="checkmark" md="check" size={18} color={Colors.onEv} /> : null}
+            <ThemedText type="bold" style={{ color: on ? Colors.onEv : Colors.ink, textAlign: 'center', flexShrink: 1 }}>
               {p.label}
             </ThemedText>
           </Pressable>
@@ -332,7 +334,9 @@ const styles = themed(() =>
     },
     partBtn: {
       flexGrow: 1,
-      flexBasis: 100,
+      flexBasis: 128,
+      flexDirection: 'row',
+      gap: Spacing.one,
       minHeight: 48,
       alignItems: 'center',
       justifyContent: 'center',

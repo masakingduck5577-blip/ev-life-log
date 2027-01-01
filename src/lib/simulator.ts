@@ -12,7 +12,7 @@
  */
 export const SIMULATOR_DIFF_NOTE = '相談メモの1年の金額とは、季節（1年の平均）と外での充電（2割）の条件が違うため、少し違います。';
 
-export const SIMULATOR_BASE_URL = 'https://masakingduck5577-blip.github.io/ev-life-simulator/';
+export const SIMULATOR_BASE_URL = process.env.EXPO_PUBLIC_SIMULATOR_BASE_URL ?? 'https://masakingduck5577-blip.github.io/ev-life-simulator/';
 
 /** 記録の結果からシミュレーターへ渡す値 */
 export type SimulatorInput = {
@@ -22,6 +22,9 @@ export type SimulatorInput = {
   evKey?: string;
   /** 比べるガソリン車（GASES のキー） */
   gasKey?: string;
+  lifeLogTrial?: boolean;
+  rivalType?: 'gas' | 'hv';
+  gasReal?: number;
   /** 燃費の入力（km/L）と種類。分からなければ渡さない（Web 側で比べる車のカタログ値 × 0.85） */
   gasKmPerL?: number | null;
   gasFeKind?: 'real' | 'catalog';
@@ -61,7 +64,7 @@ export function buildSimulatorUrl(input: SimulatorInput, screen: SimulatorScreen
   if (input.evKey) data.evKey = input.evKey;
   if (input.gasKey) {
     data.gasKey = input.gasKey;
-    data.rivalType = 'gas';
+    data.rivalType = input.rivalType ?? 'gas';
   }
   if (input.gasKmPerL && input.gasKmPerL > 0) {
     data.gFe = String(input.gasKmPerL);
@@ -74,7 +77,11 @@ export function buildSimulatorUrl(input: SimulatorInput, screen: SimulatorScreen
   if (input.gasPrice != null && Number.isFinite(input.gasPrice)) data.pGas = input.gasPrice;
   if (input.publicPrice != null && Number.isFinite(input.publicPrice)) data.pPub = input.publicPrice;
   if (input.modelVersion) data.modelVer = input.modelVersion;
-  if (input.homeEnv) Object.assign(data, { homeEnv: input.homeEnv, ...HOME_ENV[input.homeEnv] });
+  // 記録の「自宅充電を想定」を、実際に「設備あり」として送信しない。
+  if (input.lifeLogTrial) {
+    data.lifeLogTrial = true;
+    if (input.gasReal != null) data.rGas = input.gasReal;
+  } else if (input.homeEnv) Object.assign(data, { homeEnv: input.homeEnv, ...HOME_ENV[input.homeEnv] });
   if (Object.keys(data).length === 0) return SIMULATOR_BASE_URL;
   return `${SIMULATOR_BASE_URL}#/${screen}?d=${toBase64Url(JSON.stringify(data))}`;
 }

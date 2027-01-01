@@ -3,10 +3,11 @@
  * 集計した数字だけを持つ。位置や通った道・家の場所は入れない。
  */
 import type { Analysis } from '@/analysis/analyze';
-import { formatKm, SAFE_SOC, type VerdictLevel } from '@/analysis/ev';
+import { HOME_CHARGE_KW, SAFE_SOC, type EvResult, type VerdictLevel } from '@/analysis/ev';
 import { DEFAULT_CALC, resolveCalc } from '@/analysis/model';
 import { MODEL, PARAMS } from '@/data/simulator';
-import { roundYen } from '@/lib/format';
+import { formatChargeTime } from '@/lib/charge-gap';
+import { formatAboutYen, roundYen } from '@/lib/format';
 import { basePrices, ELEC_PLAN_NAME, toEvInput, type UserSettings } from '@/recording/settings';
 
 /** 気になること（相談メモのチェック） */
@@ -41,13 +42,15 @@ export type MemoData = {
     level: VerdictLevel;
     /** 判定の1行（記録タブの結果と同じ言葉） */
     verdict: string;
-    /** 充電設備をつけられるか */
+    /** 設備の有無を尋ねず、今回の試算で想定した条件を示す */
     equipment: string;
+    /** 足りなかった電気の量を自宅での普通充電に換算した時間 */
+    gapTime: string;
     /** 家の充電だけで足りたか（短く） */
     enough: string;
   };
   /** 燃料代（EVで走れた距離だけで比べる）。shortKm：比べに入れなかった距離。show：家で充電できない人は false */
-  cost: { gas: number; ev: number; diff: number; yearDiff: number; shortKm: number; show: boolean };
+  cost: ReturnType<typeof fuelComparison>;
   /** EVに乗っている人：ふだんの充電代 */
   own: { totalYen: number; perKmYen: number } | null;
   used: UsedValue[];
@@ -55,7 +58,23 @@ export type MemoData = {
   unchangedCoefs: string[];
 };
 
-const EQUIPMENT = { have: '設備あり', install: '設備をつければ可能', none: 'つけられない' } as const;
+/** 結果と相談メモで共通。表示する2つの金額を10円単位に丸めてから差を出し、記録日だけで年換算する。 */
+export function fuelComparison(ev: Pick<EvResult, 'cost' | 'days' | 'gasType' | 'normal' | 'verdict'>) {
+  const diff = roundYen(ev.cost.gas) - roundYen(ev.cost.ev);
+  const yearDiff = ev.days > 0 ? (diff * 365) / ev.days : 0;
+  return {
+    gas: ev.cost.gas,
+    ev: ev.cost.ev,
+    diff,
+    yearDiff,
+    direction: diff > 0 ? '安い' : diff < 0 ? '高い' : '差なし',
+    annual: yearDiff === 0 ? '年間の差はほぼありません' : `年間で約${formatAboutYen(yearDiff)}${yearDiff > 0 ? 'おトク' : '高くなります'}`,
+    annualNote: `記録した${ev.days}日間と同じペースで走った場合のガソリン代と電気代の差です。`,
+    shortKm: ev.normal.shortKm,
+    show: ev.verdict.level !== 'noHome',
+    hybrid: ev.gasType === 'hv',
+  };
+}
 
 const num = (v: number, digits = 2) => String(Number(v.toFixed(digits)));
 
@@ -109,7 +128,7 @@ export function buildMemoData(input: {
     minSoc: b && Number.isFinite(b.minSoc) ? Math.round(b.minSoc) : null,
     shortKm: b?.shortKm ?? 0,
   }));
-  const homeCharge = s.homeEnv !== 'none';
+  const homeKw = ev.input.calc?.homeKw ?? HOME_CHARGE_KW;
   const level = ev.verdict.level;
   const n = ev.normal;
   const enough =
@@ -119,9 +138,8 @@ export function buildMemoData(input: {
       : level === 'tight'
         ? `ぎりぎり（${n.lowDays}日、${SAFE_SOC}%を下回った）`
         : level === 'short'
-          ? `足りない（${n.shortDays}日、あと約${formatKm(n.shortKm)}km分）`
+          ? `${n.shortDays}日不足`
           : '家で充電できない';
-  const diff = roundYen(ev.cost.gas) - roundYen(ev.cost.ev);
   const { used, unchangedCoefs } = usedValues(s);
   return {
     evName: ev.ev.name,
@@ -135,17 +153,11 @@ export function buildMemoData(input: {
     home: {
       level,
       verdict: ev.verdict.text,
-      equipment: EQUIPMENT[s.homeEnv],
+      equipment: level === 'noHome' ? '自宅充電なし' : `自宅充電を想定（${homeKw}kW）`,
+      gapTime: level === 'short' ? formatChargeTime(n.shortKwh, homeKw) : '',
       enough,
     },
-    cost: {
-      gas: ev.cost.gas,
-      ev: ev.cost.ev,
-      diff,
-      yearDiff: ev.days > 0 ? (diff * 365) / ev.days : 0,
-      shortKm: n.shortKm,
-      show: homeCharge,
-    },
+    cost: fuelComparison(ev),
     own: input.own,
     used,
     unchangedCoefs,

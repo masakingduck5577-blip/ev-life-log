@@ -1,5 +1,5 @@
 import { useGlobalSearchParams, usePathname } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Colors, Spacing, themed } from '@/constants/theme';
@@ -22,6 +22,7 @@ export function useBannerShown(): boolean {
 export function TestDataBanner() {
   const { scenarioId } = useRecording();
   const shown = useBannerShown();
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   if (!shown) return null;
 
@@ -29,7 +30,7 @@ export function TestDataBanner() {
     <View role="status" style={[styles.bar, { paddingTop: insets.top + Spacing.one }]}>
       <Icon sf="flask" md="science" size={18} color={Colors.onEv} />
       <ThemedText type="note" style={styles.text}>
-        テストデータを表示中（{scenarioId} {getScenario(scenarioId).title}）
+        テストデータを表示中（{scenarioId}{width >= 500 ? ' ' + getScenario(scenarioId).title : ''}）
       </ThemedText>
     </View>
   );

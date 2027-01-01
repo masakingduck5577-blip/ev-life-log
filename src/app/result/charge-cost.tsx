@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 
-import { formatKm } from '@/analysis/ev';
+import { formatChargeGap } from '@/lib/charge-gap';
 import { Button } from '@/components/button';
 import { InfoBox } from '@/components/info-box';
 import { StatRow, StatTile } from '@/components/link-row';
@@ -36,7 +36,7 @@ export default function ChargeCostScreen() {
       {evInput.homeEnv === 'none' ? (
         <InfoBox tone="warn">家で充電できる環境があると、EVの結果を見られます。</InfoBox>
       ) : short > 0 ? (
-        <InfoBox tone="warn">{`家の充電だけでは、約${formatKm(short)}km分足りませんでした。この分は充電代に含めていません。`}</InfoBox>
+        <InfoBox tone="warn">{`${formatChargeGap(a.ev.normal, evInput.calc?.homeKw)}。この分は充電代に含めていません。`}</InfoBox>
       ) : null}
 
       <Section title="ガソリン車だった場合と比べると">

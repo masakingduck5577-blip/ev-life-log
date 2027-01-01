@@ -31,7 +31,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, icon }: 
       {icon ? <View>{icon}</View> : null}
       <ThemedText
         type="bold"
-        style={{ color: primary ? Colors.onEv : disabled ? Colors.sub : Colors.ink }}>
+        style={{ flexShrink: 1, textAlign: 'center', color: primary ? Colors.onEv : disabled ? Colors.sub : Colors.ink }}>
         {label}
       </ThemedText>
     </Pressable>
@@ -43,6 +43,7 @@ type ChoiceProps = {
   description?: string;
   selected: boolean;
   onPress: () => void;
+  compact?: boolean;
   disabled?: boolean;
   /** 右に出す小さい札（例：「準備中」） */
   badge?: string;
@@ -51,7 +52,7 @@ type ChoiceProps = {
 };
 
 /** 選ぶカード（ラジオボタン）。選んだものは枠の色と丸の印で示す（色だけにしない） */
-export function Choice({ title, description, selected, onPress, disabled, badge, image }: ChoiceProps) {
+export function Choice({ title, description, selected, onPress, compact, disabled, badge, image }: ChoiceProps) {
   return (
     <Pressable
       role="radio"
@@ -61,6 +62,7 @@ export function Choice({ title, description, selected, onPress, disabled, badge,
       onPress={onPress}
       style={({ pressed }) => [
         styles.choice,
+        compact && styles.compactChoice,
         selected && styles.choiceSelected,
         disabled && styles.choiceDisabled,
         pressed && styles.pressed,
@@ -95,7 +97,8 @@ const styles = themed(() =>
     base: {
       minHeight: 48,
       borderRadius: Radius.md - 2,
-      paddingHorizontal: Spacing.four,
+      paddingHorizontal: Spacing.three,
+      paddingVertical: Spacing.two,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
@@ -128,6 +131,11 @@ const styles = themed(() =>
       borderColor: Colors.line,
       borderRadius: Radius.md,
       backgroundColor: Colors.panel,
+    },
+    compactChoice: {
+      minHeight: 48,
+      paddingVertical: Spacing.two,
+      borderRadius: Radius.sm,
     },
     choiceSelected: {
       borderWidth: 1.5,

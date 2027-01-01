@@ -123,3 +123,6 @@ export const MinTouch = 44;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 560;
+
+// 本人限定のWeb確認版のみ、右下のサイトツールバーを避ける。
+export const PreviewToolbarInset = Platform.OS === 'web' && process.env.EXPO_PUBLIC_TRIAL_PREVIEW === '1' ? 56 : 0;

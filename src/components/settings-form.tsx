@@ -1,21 +1,18 @@
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
-import type { HomeEnv } from '@/analysis/ev';
-import { EVS, GASES, MODEL, PARAMS } from '@/data/simulator';
+import { resolveCalc } from '@/analysis/model';
+import { EVS, fuelReference, MODEL, PARAMS } from '@/data/simulator';
 import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
+import { formatFuelEconomy } from '@/lib/format';
 import { ELEC_PLAN_NAME, ELEC_PLAN_ORDER, usingTrial, type CarType, type ElecPlan, type UserSettings } from '@/recording/settings';
 
 import { Choice } from './button';
 import { Icon } from './icon';
-import { Segmented } from './segmented';
+import { Select } from './select';
 import { ThemedText } from './themed-text';
 
-const HOME_ENV: { value: HomeEnv; title: string; short: string }[] = [
-  { value: 'have', title: 'できる（充電設備がある）', short: 'できる' },
-  { value: 'install', title: '設備を付ければできそう', short: '設備をつければ可能' },
-  { value: 'none', title: 'できない', short: 'できない' },
-];
+const EV_OPTIONS = Object.entries(EVS).map(([value, e]) => ({ value, label: e.name }));
 
 const PLANS: { value: ElecPlan; title: string; note: string }[] = [
   ...ELEC_PLAN_ORDER.map((k) => ({
@@ -30,18 +27,43 @@ type Props = {
   carType: CarType;
   value: UserSettings;
   onChange: (patch: Partial<UserSettings>) => void;
-  /** はじめの入力：燃費と自宅の充電だけにする（EVや電気料金は、あとで設定画面で選ぶ） */
+  /** はじめの入力では車種をプルダウンにして、料金の詳細は省く */
   compact?: boolean;
+  /** 初期設定のみ、EV選択と燃費の間に現在の車の種別を表示する */
+  currentCarField?: React.ReactNode;
 };
 
-/** 初期設定（はじめの2つ目の画面）と、設定画面（EVに乗っている人の E1 を含む） */
-export function SettingsForm({ carType, value, onChange, compact }: Props) {
+/** 初期設定と、設定画面（EVに乗っている人の E1 を含む） */
+export function SettingsForm({ carType, value, onChange, compact, currentCarField }: Props) {
   const ownEv = carType === 'ownEv';
-  const rival = GASES[EVS[value.evKey]?.rival ?? ''];
+  const evLabel = ownEv ? '乗っているEV' : '検討中のEV';
+  const rival = fuelReference(value.evKey, carType === 'hv' ? 'hv' : 'gas');
+  const { homeKw, gasReal } = resolveCalc(value.trial);
+  const estimated = formatFuelEconomy(rival.kmPerL * gasReal);
+  const [resetFuel, setResetFuel] = useState(0);
+  const fuelEstimateChoice = (
+    <Choice
+      title={ownEv ? '目安を使う（同じくらいの大きさの車）' : '分からない'}
+      compact={compact}
+      selected={value.gasKmPerL == null}
+      onPress={() => {
+        setResetFuel((n) => n + 1);
+        onChange({ gasKmPerL: null, gasFeKind: 'real' });
+      }}
+    />
+  );
 
   return (
-    <View style={styles.form}>
-      {!compact ? (
+    <View style={compact ? styles.setupForm : styles.form}>
+      {compact ? (
+        <>
+          <View style={styles.field}>
+            <ThemedText type="bold" color="navy">{evLabel}</ThemedText>
+            <Select compact label={evLabel} value={value.evKey} options={EV_OPTIONS} onChange={(evKey) => onChange({ evKey })} />
+          </View>
+          {currentCarField}
+        </>
+      ) : (
         <Group
           title={ownEv ? '乗っているEV' : carType === 'loanerEv' ? '借りているEV' : '検討中のEV'}
           uses="電気の量・電気代・充電の回数・電池の残りの計算に使います">
@@ -55,70 +77,38 @@ export function SettingsForm({ carType, value, onChange, compact }: Props) {
             />
           ))}
         </Group>
-      ) : null}
+      )}
 
       {!ownEv || !compact ? (
-        <Group title={ownEv ? '比べるガソリン車の燃費' : '普段の実燃費'} uses="ガソリン代と給油の回数の計算に使います">
-          <Choice
-            title={ownEv ? '目安を使う（同じくらいの大きさの車）' : '分からない'}
-            selected={value.gasKmPerL == null}
-            onPress={() => onChange({ gasKmPerL: null })}
-          />
+        <Group title={ownEv ? '比べるガソリン車の燃費' : '今の車の燃費'} uses={compact ? undefined : 'ガソリン代と給油の回数の計算に使います'}>
+          {!compact ? fuelEstimateChoice : null}
           <NumberField
-            label="燃費（km/L）"
-            hint="車のメーターなどに表示される平均燃費"
+            key={resetFuel}
+            prominent={compact}
+            label="ふだんの実燃費（km/L）"
+            hint={compact ? undefined : '車のメーターなどに表示される平均燃費'}
             value={value.gasKmPerL}
-            placeholder="例：15"
-            onChange={(n) => onChange({ gasKmPerL: n })}
+            placeholder={carType === 'hv' ? '例：22' : '例：15'}
+            onChange={(n) => onChange({ gasKmPerL: n, gasFeKind: 'real' })}
           />
-          {!compact && value.gasKmPerL != null ? (
-            <Segmented
-              label="入れた燃費の種類"
-              options={[
-                { value: 'real', title: 'ふだんの実燃費' },
-                { value: 'catalog', title: 'カタログ燃費' },
-              ]}
-              value={value.gasFeKind ?? 'real'}
-              onChange={(gasFeKind) => onChange({ gasFeKind })}
-            />
-          ) : null}
-          <ThemedText type="note" color="sub">
-            {value.gasKmPerL == null
-              ? `分からないときは、${rival?.name ?? '比べる車'}のカタログ燃費（${rival?.kmPerL ?? '―'}km/L）の85%で計算します。`
-              : value.gasFeKind === 'catalog'
-                ? 'カタログ燃費には85%を掛けて計算します。'
-                : '入れた燃費をそのまま使います（もう一度は補正しません）。'}
-          </ThemedText>
+          {compact ? fuelEstimateChoice : (
+            <ThemedText type="note" color="sub">
+              {value.gasKmPerL == null
+                ? `${rival.name}のカタログ燃費（${rival.kmPerL}km/L）を参考に、${Math.round(gasReal * 100)}%の${estimated}で試算します。`
+                : '入力した実燃費をそのまま使います。'}
+            </ThemedText>
+          )}
         </Group>
       ) : null}
 
-      <Group title="自宅で充電できますか" uses="電池の残り（家での充電）と電気代の計算に使います。外での充電は計算に入れません">
-        {compact ? (
-          // はじめの入力では、短い言葉で並べる
-          <Segmented
-            label="自宅で充電できますか"
-            vertical
-            options={HOME_ENV.map((h) => ({ value: h.value, title: h.short }))}
-            value={value.homeEnv}
-            onChange={(homeEnv) => onChange({ homeEnv })}
-          />
-        ) : (
-          HOME_ENV.map((h) => (
-            <Choice
-              key={h.value}
-              title={h.title}
-              selected={value.homeEnv === h.value}
-              onPress={() => onChange({ homeEnv: h.value })}
-            />
-          ))
-        )}
-        {/* 「できない」の下に1行（家で充電できないと、EVの結果は出ない） */}
-        <ThemedText type="note" color="sub">
-          「できない」のときは、燃料代と電池の結果は出ません（家で充電できる環境があると、EVの結果を見られます）。
-        </ThemedText>
-      </Group>
-
-      {!compact ? <PriceForm value={value} onChange={onChange} /> : null}
+      {!compact ? (
+        <>
+          <ThemedText color="sub">
+            {`この診断では、自宅で普通充電（${homeKw}kW）ができると想定します。外出先の充電は含みません。`}
+          </ThemedText>
+          <PriceForm value={value} onChange={onChange} />
+        </>
+      ) : null}
     </View>
   );
 }
@@ -186,6 +176,7 @@ function Group({ title, hint, uses, children }: { title: string; hint?: string; 
 export function NumberField({
   label,
   hint,
+  prominent,
   value,
   placeholder,
   allowZero,
@@ -194,6 +185,7 @@ export function NumberField({
 }: {
   label: string;
   hint?: string;
+  prominent?: boolean;
   value: number | null;
   placeholder: string;
   allowZero?: boolean;
@@ -204,7 +196,7 @@ export function NumberField({
   const [error, setError] = useState<string | null>(null);
   return (
     <View style={styles.field}>
-      <ThemedText type="note" color="sub">
+      <ThemedText type={prominent ? 'bold' : 'note'} color={prominent ? 'ink' : 'sub'}>
         {label}
         {hint ? `（${hint}）` : ''}
       </ThemedText>
@@ -237,7 +229,7 @@ export function NumberField({
         placeholderTextColor={Colors.sub}
         aria-label={label}
         aria-invalid={!!error}
-        style={[styles.input, error ? { borderColor: Colors.warn } : null]}
+        style={[styles.input, prominent && styles.prominentInput, error ? { borderColor: Colors.warn } : null]}
       />
       {error ? (
         <ThemedText type="note" color="warn" role="alert">
@@ -253,6 +245,7 @@ const styles = themed(() =>
     form: {
       gap: Spacing.four,
     },
+    setupForm: { gap: 14 },
     group: {
       gap: Spacing.two,
     },
@@ -278,6 +271,11 @@ const styles = themed(() =>
       fontSize: 16,
       color: Colors.ink,
       backgroundColor: Colors.panel,
+    },
+    prominentInput: {
+      minHeight: 64,
+      borderRadius: Radius.md,
+      fontSize: 18,
     },
   }),
 );

@@ -8,7 +8,7 @@ import Svg, { Circle, G, Line, Path, Polyline, Rect, Text as SvgText } from 'rea
 
 import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
 import { formatKm } from '@/analysis/ev';
-import { formatAboutYen, formatNumber, formatShortDate, formatYen, roundYen } from '@/lib/format';
+import { dateKey, formatAboutYen, formatNumber, formatShortDate, formatYen, roundYen } from '@/lib/format';
 import { ASKS, type MemoData, type MemoState } from '@/lib/memo-data';
 
 import { ThemedText } from './themed-text';
@@ -141,7 +141,8 @@ function Chart({ daily, width, height, a4, battery = true, axisLabels = true, pa
   const yPct = (p: number) => PAD_T + plotH * (1 - p / 100);
   const cx = (i: number) => padL + slot * (i + 0.5);
   const font = a4 ? 11 : 13;
-  const step = dateStep(slot, font);
+  const shortDates = !a4 && slot < APP_DAY_W;
+  const step = shortDates ? 1 : dateStep(slot, font);
   const socPts = battery ? daily.map((d, i) => (d.minSoc != null ? `${cx(i)},${yPct(d.minSoc)}` : null)).filter((p): p is string => p != null) : [];
   return (
     <Svg width={width} height={height}>
@@ -191,7 +192,7 @@ function Chart({ daily, width, height, a4, battery = true, axisLabels = true, pa
       {daily.map((d, i) =>
         (n - 1 - i) % step !== 0 ? null : (
           <SvgText key={`d${d.dayStart}`} x={cx(i)} y={height - 8} fontSize={font} fontFamily={SVG_FONT} textAnchor="middle" fill={Colors.sub}>
-            {formatShortDate(d.dayStart).replace('（', '(').replace('）', ')')}
+            {shortDates ? Number(dateKey(d.dayStart).slice(-2)) : formatShortDate(d.dayStart).replace('（', '(').replace('）', ')')}
           </SvgText>
         ),
       )}
@@ -271,10 +272,18 @@ export function DailyChart({ daily, a4, width, battery = true }: { daily: MemoDa
   const H = 220;
   const kmMax = niceMax(Math.max(0, ...daily.map((d) => d.km)));
   const innerBox = Math.max(0, boxW - PAD_L - PAD_R);
-  const innerW = Math.max(innerBox, daily.length * APP_DAY_W);
+  // 7日間は日だけを並べて週全体を見せる。長期間・大きな値では数字の幅を優先する。
+  const digits = Math.max(2, ...daily.map((d) => String(Math.round(d.km)).length));
+  const dayWidth = daily.length <= 7 ? digits * 8 + 6 : APP_DAY_W;
+  const innerW = Math.max(innerBox, daily.length * dayWidth);
   return (
     <MemoCard title={title}>
       <Legend battery={battery} empty={empty} />
+      {daily.length > 0 && innerW < daily.length * APP_DAY_W ? (
+        <ThemedText type="note" color="sub">
+          {formatShortDate(daily[0].dayStart)}〜{formatShortDate(daily[daily.length - 1].dayStart)}
+        </ThemedText>
+      ) : null}
       <View onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))} accessible accessibilityLabel={label}>
         {boxW > 0 ? (
           <View style={styles.chartRow}>
@@ -317,8 +326,15 @@ export function HomeChargeCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
           {m.home.verdict}
         </ThemedText>
       </View>
-      <KeyValue label="充電設備をつけられるか" value={m.home.equipment} a4={a4} labelStyle={t} valueStyle={tb} />
-      <KeyValue label="家の充電だけで足りたか" value={m.home.enough} a4={a4} labelStyle={t} valueStyle={tb} last />
+      <KeyValue label="計算の条件" value={m.home.equipment} a4={a4} labelStyle={t} valueStyle={tb} />
+      <KeyValue
+        label={m.home.gapTime ? '不足分の普通充電時間' : '家の充電だけで足りたか'}
+        value={m.home.gapTime || m.home.enough}
+        a4={a4}
+        labelStyle={t}
+        valueStyle={tb}
+        last
+      />
     </MemoCard>
   );
 }
@@ -340,6 +356,7 @@ function KeyValue({ label, value, a4, labelStyle, valueStyle, last }: { label: s
 
 export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
   const small = a4 ? { fontSize: 12, lineHeight: 18 } : undefined;
+  const exclusion = m.cost.shortKm > 0 ? `不足した約${formatKm(m.cost.shortKm)}km分は除いています。` : '';
   if (m.ownEv && m.own) {
     return (
       <MemoCard a4={a4} style={a4 ? styles.fillA4 : undefined}>
@@ -354,8 +371,13 @@ export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
             </ThemedText>
           </View>
           <ThemedText type="note" color="sub" style={small}>
-            1kmあたり {m.own.perKmYen.toFixed(1)}円・1年にすると 約{formatAboutYen((m.own.totalYen * 365) / Math.max(1, m.days))}（目安）
+            1kmあたり {m.own.perKmYen.toFixed(1)}円
           </ThemedText>
+          {m.days > 0 ? (
+            <ThemedText type="note" color="sub" style={[{ textAlign: 'center' }, small]}>
+              記録した{m.days}日間と同じペースで走ると、年間約{formatAboutYen((m.own.totalYen * 365) / m.days)}です。{exclusion}
+            </ThemedText>
+          ) : null}
         </View>
       </MemoCard>
     );
@@ -374,30 +396,30 @@ export function CostCard({ m, a4 }: { m: MemoData; a4?: boolean }) {
   const max = Math.max(m.cost.gas, m.cost.ev, 1);
   return (
     <MemoCard a4={a4} style={a4 ? styles.fillA4 : undefined}>
-      <View style={styles.center} accessible accessibilityLabel={`燃料代の差（${m.days}日間）${formatYen(Math.abs(m.cost.diff))}${m.cost.diff >= 0 ? '安い' : '高い'}`}>
+      <View style={styles.center} accessible accessibilityLabel={`燃料代の差（${m.days}日間）${formatYen(Math.abs(m.cost.diff))}${m.cost.direction}`}>
         <ThemedText type="note" color="sub" style={small}>
           燃料代の差（{m.days}日間）
         </ThemedText>
         <View style={styles.bigRow}>
           <ThemedText style={[styles.big, a4 && { fontSize: 40, lineHeight: 48 }]}>{formatNumber(Math.abs(m.cost.diff))}</ThemedText>
           <ThemedText type="bold" style={{ color: Colors.navy }}>
-            円 {m.cost.diff >= 0 ? '安い' : '高い'}
+            円 {m.cost.direction}
           </ThemedText>
         </View>
       </View>
       <View style={[styles.compare, a4 && { padding: Spacing.two + 2, gap: Spacing.two }]}>
-        <CompareBar title="今の車" sub="ガソリン" yen={m.cost.gas} share={m.cost.gas / max} color="#B9C2D0" a4={a4} />
+        <CompareBar title={m.cost.hybrid ? '今のHV' : '今の車'} sub="ガソリン" yen={m.cost.gas} share={m.cost.gas / max} color="#B9C2D0" a4={a4} />
         <CompareBar title={m.evName.split('（')[0]} sub="電気" yen={m.cost.ev} share={m.cost.ev / max} color={Colors.navy} a4={a4} />
       </View>
-      <ThemedText type="note" color="sub" style={[{ textAlign: 'center' }, small]}>
-        1年にすると 約{formatAboutYen(m.cost.yearDiff)} の差（目安）
-      </ThemedText>
-      {m.cost.shortKm > 0 ? (
-        <ThemedText type="note" color="sub" style={[{ textAlign: 'center' }, small]}>
-          {a4
-            ? `足りなかった約${formatKm(m.cost.shortKm)}km分は含めていません`
-            : `足りなかった約${formatKm(m.cost.shortKm)}km分は、燃料代の比べに含めていません`}
-        </ThemedText>
+      {m.days > 0 ? (
+        <View style={styles.center}>
+          <ThemedText type="bold" style={[{ color: Colors.navy, textAlign: 'center' }, a4 && { fontSize: 14, lineHeight: 20 }]}>
+            {m.cost.annual}
+          </ThemedText>
+          <ThemedText type="note" color="sub" style={[{ textAlign: 'center' }, small]}>
+            {a4 ? `記録した${m.days}日間の差額を365日分に換算。` : m.cost.annualNote}{exclusion}
+          </ThemedText>
+        </View>
       ) : null}
     </MemoCard>
   );

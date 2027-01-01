@@ -2,7 +2,7 @@ import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
 
 import { Colors } from '@/constants/theme';
 
-type IconProps = {
+export type IconProps = {
   /** iOS の SF Symbols の名前 */
   sf: SFSymbol;
   /** Android とブラウザの Material Symbols の名前 */

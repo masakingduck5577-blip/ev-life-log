@@ -47,7 +47,10 @@ export function SocChart({ start, days, normal, empties, now }: Props) {
   const [width, setWidth] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
   const slots = Math.max(days, VISIBLE_DAYS);
-  const dayW = width > 0 ? (width - AXIS_W) / VISIBLE_DAYS : 0;
+  // 1週間は画面内に収める。長期間では月を取り違えないよう月日を出して横に送る。
+  const slotWidth = (width - AXIS_W - Spacing.half) / VISIBLE_DAYS;
+  const dayW = width > 0 && days > VISIBLE_DAYS ? Math.max(48, slotWidth) : slotWidth;
+  const shortDates = dayW > 0 && dayW < 48;
   const plotW = dayW * slots;
   const x = (t: number) => ((t - start) / DAY_MS) * dayW;
   const y = (soc: number) => PAD_TOP + (1 - Math.max(0, Math.min(100, soc)) / 100) * H;
@@ -68,6 +71,11 @@ export function SocChart({ start, days, normal, empties, now }: Props) {
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       accessible
       accessibilityLabel={`電池の残りのグラフ。最も減ったとき${minSoc}%${empties.length ? '、0%になったところがあります' : ''}${showNow ? `、いま${nowSoc}%` : ''}`}>
+      {shortDates && !showNow ? (
+        <ThemedText type="note" color="sub" style={styles.period}>
+          {formatShortDate(start)}〜{formatShortDate(start + (slots - 1) * DAY_MS)}
+        </ThemedText>
+      ) : null}
       {/* 目盛り（%） */}
       <View style={{ width: AXIS_W, height: PAD_TOP + H + 44 }}>
         {TICKS.map((v) => (
@@ -127,7 +135,7 @@ export function SocChart({ start, days, normal, empties, now }: Props) {
                       {WEEKDAYS[d.getUTCDay()]}
                     </ThemedText>
                     <ThemedText type="note" color="sub" numberOfLines={1}>
-                      {d.getUTCMonth() + 1}/{d.getUTCDate()}
+                      {shortDates ? d.getUTCDate() : `${d.getUTCMonth() + 1}/${d.getUTCDate()}`}
                     </ThemedText>
                   </View>
                 );
@@ -161,6 +169,11 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     gap: Spacing.half,
+  },
+  period: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
   },
   tick: {
     position: 'absolute',

@@ -1,24 +1,27 @@
 import { Tabs, TabList, TabTrigger, TabSlot, type TabTriggerSlotProps } from 'expo-router/ui';
-import { SymbolView } from 'expo-symbols';
-import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, FontSize, MaxContentWidth, MinTouch, Spacing, themed } from '@/constants/theme';
+import { Colors, FontSize, MaxContentWidth, MinTouch, PreviewToolbarInset, Spacing, themed } from '@/constants/theme';
 import { TABS } from '@/constants/tabs';
 
+import { Icon } from './icon';
 import { ThemedText } from './themed-text';
-
-type WebSymbol = Extract<ComponentProps<typeof SymbolView>['name'], { web?: unknown }>['web'];
 
 /** ブラウザ用のタブ。iPhone と同じく下に並べる。 */
 export default function AppTabs() {
+  const insets = useSafeAreaInsets();
   return (
     <Tabs style={styles.root}>
       <TabSlot style={styles.slot} />
-      <TabList style={styles.list}>
+      <TabList style={[styles.list, {
+        paddingBottom: Math.max(PreviewToolbarInset, insets.bottom),
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+      }]}>
         {TABS.map((tab) => (
           <TabTrigger key={tab.name} name={tab.name} href={tab.href} asChild>
-            <TabButton icon={tab.md as WebSymbol}>{tab.label}</TabButton>
+            <TabButton tab={tab}>{tab.label}</TabButton>
           </TabTrigger>
         ))}
       </TabList>
@@ -26,17 +29,22 @@ export default function AppTabs() {
   );
 }
 
-type TabButtonProps = TabTriggerSlotProps & { icon: WebSymbol };
+type TabButtonProps = TabTriggerSlotProps & { tab: (typeof TABS)[number] };
 
-function TabButton({ children, isFocused, icon, ref: _ref, ...props }: TabButtonProps) {
+function TabButton({ children, isFocused, tab, ref: _ref, ...props }: TabButtonProps) {
   const color = isFocused ? Colors.ev : Colors.sub;
   return (
     <Pressable
       {...props}
       role="tab"
       aria-selected={isFocused}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <SymbolView name={{ ios: 'circle', web: icon }} size={24} tintColor={color} />
+      style={({ pressed }) => [
+        styles.button,
+        // 長いタブ名に必要な幅を先に確保し、残りを他のタブに分ける。
+        { minWidth: Math.max(MinTouch, tab.label.length * FontSize.note + 6) },
+        pressed && styles.pressed,
+      ]}>
+      <Icon sf={tab.sf} md={tab.md} size={23} color={color} />
       <ThemedText
         type="note"
         style={[styles.label, { color, fontWeight: isFocused ? 700 : 400 }]}
@@ -68,11 +76,11 @@ const styles = themed(() =>
     },
     button: {
       flex: 1,
-      minHeight: MinTouch + Spacing.four,
+      minHeight: MinTouch + Spacing.three,
       alignItems: 'center',
       justifyContent: 'center',
       gap: Spacing.half,
-      paddingTop: Spacing.two,
+      paddingTop: Spacing.one,
     },
     label: {
       fontSize: FontSize.note,
@@ -81,7 +89,7 @@ const styles = themed(() =>
       height: 3,
       width: 32,
       borderRadius: 2,
-      marginTop: Spacing.one,
+      marginTop: Spacing.half,
     },
     indicatorOn: {
       backgroundColor: Colors.ev,

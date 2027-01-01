@@ -35,10 +35,11 @@ const kindOf = (answer: RouteAnswer, guess: TripKind): TripKind => (answer === '
  * 同じ道で本人が答えた移動のうち、新しい2つの答えが同じなら、その答えにする（autoAnswer に印をつける）。
  */
 export function applyRouteMemory(trips: Trip[], answers: Record<string, RouteAnswer>): Trip[] {
-  const answered = trips.filter((t) => answers[t.id] != null);
+  // 併用軌道は車とLRTで出発・到着・距離まで同じになり得る。別の日の判断を流用しない。
+  const answered = trips.filter((t) => !t.lrt && answers[t.id] != null);
   if (answered.length < AUTO_AFTER) return trips;
   return trips.map((t) => {
-    if (answers[t.id] != null) return t;
+    if (t.lrt || answers[t.id] != null) return t;
     const same = answered.filter((a) => sameRoute(a, t)).sort((x, y) => y.start - x.start);
     if (same.length < AUTO_AFTER) return t;
     const recent = same.slice(0, AUTO_AFTER).map((a) => answers[a.id]);

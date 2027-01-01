@@ -6,7 +6,27 @@ import { hasTrial, resolveCalc, type GasFeKind, type TrialValues } from '@/analy
 import { DEFAULT_EV, MODEL, PARAMS, type ElecPlanKey } from '@/data/simulator';
 
 /** どの車で記録するか（はじめに の画面で選ぶ） */
-export type CarType = 'gas' | 'loanerEv' | 'ownEv';
+export type CarType = 'gas' | 'hv' | 'loanerEv' | 'ownEv';
+export const CAR_TYPES: { value: CarType; title: string }[] = [
+  { value: 'gas', title: 'ガソリン車' },
+  { value: 'hv', title: 'ハイブリッド車' },
+  { value: 'ownEv', title: 'EV' },
+];
+export const visibleCar = (v: CarType | null): CarType => v === 'ownEv' || v === 'hv' ? v : 'gas';
+
+/** 新規入力では前回のお試しの車種を引き継がない。停止中の実測も再開時は同じ車を使う。 */
+export function initialSetupCar(
+  savedCar: CarType | null,
+  { isEdit, isTrial, mode, startedAt }: {
+    isEdit: boolean;
+    isTrial: boolean;
+    mode: 'device' | 'test';
+    startedAt: number | null;
+  },
+): CarType {
+  const resumeDevice = !isTrial && mode === 'device' && startedAt != null;
+  return isEdit || resumeDevice ? visibleCar(savedCar) : 'gas';
+}
 
 /** 自宅の電気料金の区分（夜間 27円／標準 36円／使用量が多い 40円／自分で入力） */
 export type ElecPlan = ElecPlanKey | 'custom';
@@ -30,7 +50,7 @@ export type UserSettings = {
   evKey: string;
   /** 燃費の入力（km/L）。null は「分からない」（比べるガソリン車のカタログ値 × 0.85） */
   gasKmPerL: number | null;
-  /** 入れた燃費の種類：ふだんの実燃費（そのまま使う）／カタログ値（× 0.85） */
+  /** 手入力は実燃費。空欄のときだけ比較車のカタログ燃費を補正する。 */
   gasFeKind: GasFeKind;
   /** ガソリン（円/L）。固定の試算値 */
   gasPrice: number;
@@ -69,7 +89,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
  * - 料金：ふつう（31円）→ 標準の試算（36円）、夜が安い（25円）→ 夜間に充電する（27円）。単価を入れていた人はそのまま
  */
 export function migrateSettings(saved: Partial<UserSettings> & { elecPlan?: string; elecPrice?: number | null }, now = new Date()): UserSettings {
-  if (saved.settingsVersion === SETTINGS_VERSION) return { ...DEFAULT_SETTINGS, ...saved } as UserSettings;
+  // 旧画面で「カタログ燃費」を選んだ端末にも、入力した数字をそのまま表示・適用する。
+  if (saved.settingsVersion === SETTINGS_VERSION) return { ...DEFAULT_SETTINGS, ...saved, gasFeKind: 'real' } as UserSettings;
   const isNew = Object.keys(saved).length === 0;
   if (isNew) return { ...DEFAULT_SETTINGS };
   const legacy = MODEL.elec.legacy;
@@ -97,13 +118,15 @@ export function migrateSettings(saved: Partial<UserSettings> & { elecPlan?: stri
 }
 
 /** 設定から、計算に使う単価などを決める（料金だけを変えても、電力量・残り・回数は変わらない） */
-export function toEvInput(s: UserSettings): EvInput {
+export function toEvInput(s: UserSettings, carType?: CarType | null): EvInput {
   const base = basePrices(s);
   const t = s.trial ?? {};
   const price = (v: number | undefined, fallback: number) => (v != null && Number.isFinite(v) && v >= 0 ? v : fallback);
   return {
     evKey: s.evKey,
-    homeEnv: s.homeEnv,
+    gasType: carType === 'hv' ? 'hv' : 'gas',
+    // 実証は自宅充電を想定。以前の設備回答は変更せず、購入時の有無は別途確認。
+    homeEnv: 'have',
     gasKmPerL: s.gasKmPerL,
     gasFeKind: s.gasFeKind ?? 'real',
     gasPrice: price(t.gasPrice, base.gasPrice),

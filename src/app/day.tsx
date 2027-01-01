@@ -1,13 +1,12 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { spotsNearRoute } from '@/analysis/analyze';
 import type { Trip } from '@/analysis/trips';
-import { formatKm } from '@/analysis/ev';
+import { formatChargeGap } from '@/lib/charge-gap';
 import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
-import { InfoBox } from '@/components/info-box';
 import { chargerKindLabel, chargerMarker, isDriving, TRIP_LABEL } from '@/components/labels';
 import { MapLegend } from '@/components/map-legend';
 import { RouteMap } from '@/components/route-map';
@@ -16,7 +15,7 @@ import type { MapMarker, MapPath } from '@/components/route-map.types';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
-import { formatDuration, formatShortDate, formatTime, fromDateKey } from '@/lib/format';
+import { formatShortDate, formatTime, fromDateKey } from '@/lib/format';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import { useAnalysis } from '@/recording/use-analysis';
 
@@ -29,7 +28,7 @@ export default function DayScreen() {
   const dayStart = fromDateKey(String(date));
   const result = useAnalysis();
   const snapshot = useRecording();
-  const { answers, carType, ready } = snapshot;
+  const { answers, ready } = snapshot;
   const now = useNow(snapshot.clock);
   const recording = getProgress(snapshot, now).status === 'recording';
   const actions = useRecordingActions();
@@ -61,7 +60,6 @@ export default function DayScreen() {
   }
 
   const battery = result.analysis.ev.normal.days[dayIndex];
-  const chargerStops = a.chargerStops.filter((c) => c.stop.start >= dayStart && c.stop.start < dayStart + 86400000);
 
   return (
     <Screen title={title} back>
@@ -119,25 +117,10 @@ export default function DayScreen() {
             <View style={[styles.evRow, { borderBottomWidth: 0, gap: Spacing.two }]}>
               <EmptyMark />
               <ThemedText type="bold" style={{ flex: 1, color: Colors.empty }}>
-                足りません（あと約{formatKm(battery.shortKm)}km分）
+                この日は自宅充電だけでは足りませんでした。{'\n'}{formatChargeGap(battery, result.evInput.calc?.homeKw)}
               </ThemedText>
             </View>
           ) : null}
-        </Section>
-      ) : null}
-
-      {carType === 'ownEv' && chargerStops.length ? (
-        <Section title="充電スポットに止まりました" icon={{ sf: 'ev.charger', md: 'ev_station' }}>
-          {chargerStops.map((cs) => (
-            <ChargeQuestion
-              key={cs.stop.id}
-              name={cs.charger.name}
-              kind={chargerKindLabel(cs.charger)}
-              time={`${formatTime(cs.stop.start)}から${formatDuration(cs.stop.durationMin)}`}
-              answer={answers.charges?.[cs.stop.id] ?? null}
-              onAnswer={(v) => void actions.answerCharge(cs.stop.id, v)}
-            />
-          ))}
         </Section>
       ) : null}
     </Screen>
@@ -146,7 +129,7 @@ export default function DayScreen() {
 
 /**
  * 移動の1行（時刻・種類・距離）。車の移動は、左の色の帯と「車」の札（紺地に白い文字・車のアイコン）で目立たせる。
- * 車かどうか迷った移動だけ、地図をはじめから開いて「車でしたか？」と聞く。
+ * 車かどうか迷った移動だけ地図を開く。LRTの候補は停留場を示し、車かLRTかを聞く。
  * ほかの移動は確かめなくてよい：小さい文字の「地図」と「記録を変更」（車／車ではない を選び直す）だけ。
  * 変更したら「記録を変更しました」と「元に戻す」を出す。
  */
@@ -165,33 +148,38 @@ function TripRow({
   const auto = answer == null ? t.autoAnswer : undefined;
   const asking = t.needsAnswer && answer == null && auto == null;
   const isCar = t.kind === 'car';
+  const lrt = t.lrt;
+  const transitLabel = lrt ? 'LRT' : '車ではない';
+  const guessLabel = lrt ? 'LRT' : t.guess === 'car' ? '電車' : TRIP_LABEL[t.guess];
   const label = driving
     ? '運転中'
     : asking
-      ? `${t.guess === 'car' ? '電車' : TRIP_LABEL[t.guess]}かも`
-      : answer === 'transit'
-        ? '車ではない'
-        : TRIP_LABEL[t.kind];
+      ? guessLabel + 'かも'
+      : isCar
+        ? '車'
+        : answer === 'transit' || lrt
+          ? transitLabel
+          : TRIP_LABEL[t.kind];
   // 地図は、迷った移動だけはじめから開く。答えたら閉じる
   const [mapOpen, setMapOpen] = useState(asking);
   // 「記録を変更」で、車／車ではない を選び直す
   const [editing, setEditing] = useState(false);
   const hasMap = !driving && t.path.length > 1;
   const answerAndClose = (v: 'car' | 'transit' | null) => {
-    setMapOpen(false);
+    setMapOpen(v == null && t.needsAnswer);
     setEditing(false);
     onAnswer(v);
   };
   // 自動の判定から、本人が変えたか（迷って聞いた移動の答えは「変更」とは言わない）
   const changed = !t.needsAnswer && answer != null && (answer === 'car') !== (t.guess === 'car');
-  const choosing = asking || editing;
+  const choosing = (asking && (!lrt || !driving)) || editing;
   return (
     <View style={[styles.trip, isCar && !asking && styles.tripCar, asking && styles.tripAsk]}>
       <View style={styles.tripHead}>
         <ThemedText color="sub" style={styles.tripTime}>
           {formatTime(t.start)}〜{driving ? '' : formatTime(t.end)}
         </ThemedText>
-        <View style={{ flex: 1, flexDirection: 'row' }}>
+        <View style={{ flexGrow: 1, flexDirection: 'row' }}>
           <View style={[styles.kindChip, isCar && !asking ? styles.kindChipCar : null]}>
             {isCar && !asking ? <Icon sf="car.fill" md="directions_car" size={16} color={Colors.onEv} /> : null}
             <ThemedText type="bold" style={{ color: isCar && !asking ? Colors.onEv : Colors.ink }}>
@@ -203,7 +191,7 @@ function TripRow({
       </View>
       {changed ? (
         <ThemedText type="note" color="sub">
-          記録を変更しました（{isCar ? '車。計算に入れています' : '車ではない。計算に入れていません'}）
+          記録を変更しました（{isCar ? '車。計算に入れています' : transitLabel + '。計算に入れていません'}）
         </ThemedText>
       ) : null}
       {hasMap && mapOpen ? (
@@ -225,10 +213,23 @@ function TripRow({
           </ThemedText>
           <Button label="記録を変更" variant="secondary" onPress={() => onAnswer(auto === 'car' ? 'transit' : 'car')} />
         </View>
+      ) : choosing && lrt ? (
+        <View style={styles.lrtQuestion}>
+          <ThemedText type="bold">この移動はLRTでしたか？</ThemedText>
+          {lrt.stations ? <ThemedText>{lrt.stations[0]} → {lrt.stations[1]}</ThemedText> : null}
+          <View style={styles.askRow}>
+            <View style={{ flex: 1 }}>
+              <Button label="車" variant="secondary" onPress={() => answerAndClose('car')} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="LRT" variant="secondary" onPress={() => answerAndClose('transit')} />
+            </View>
+          </View>
+        </View>
       ) : choosing ? (
-        // 聞く枠は小さく：問いと2つのボタンを1行に
-        <View style={styles.askRow}>
-          <ThemedText type="bold" style={{ flexShrink: 1 }}>
+        // 質問と2つのボタンが収まらない幅では、ボタンをまとめて次の行に置く
+        <View style={[styles.askRow, { flexWrap: 'wrap' }]}>
+          <ThemedText type="bold">
             車でしたか？
           </ThemedText>
           <View style={styles.askButtons}>
@@ -253,7 +254,7 @@ function TripRow({
                 やめる
               </ThemedText>
             </Pressable>
-          ) : changed ? (
+          ) : changed || (lrt && answer != null) ? (
             <Pressable role="button" onPress={() => answerAndClose(null)} style={styles.mapToggle}>
               <ThemedText type="note" style={styles.mapToggleText}>
                 元に戻す
@@ -268,71 +269,6 @@ function TripRow({
           )}
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/** E2：「ここで充電しましたか？」 */
-function ChargeQuestion({
-  name,
-  kind,
-  time,
-  answer,
-  onAnswer,
-}: {
-  name: string;
-  kind: string;
-  time: string;
-  answer: { charged: boolean; yen?: number | null } | null;
-  onAnswer: (v: { charged: boolean; yen?: number | null } | null) => void;
-}) {
-  const [yen, setYen] = useState(answer?.yen != null ? String(answer.yen) : '');
-  return (
-    <View style={styles.charge}>
-      <ThemedText type="bold">{name}</ThemedText>
-      <ThemedText type="note" color="sub">
-        {kind}・{time}
-      </ThemedText>
-      {answer == null ? (
-        <>
-          <ThemedText>ここで充電しましたか？</ThemedText>
-          <View style={styles.row2}>
-            <View style={{ flex: 1 }}>
-              <Button label="した" variant="secondary" onPress={() => onAnswer({ charged: true })} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button label="していない" variant="secondary" onPress={() => onAnswer({ charged: false })} />
-            </View>
-          </View>
-        </>
-      ) : (
-        <>
-          <ThemedText>{answer.charged ? '充電した' : '充電していない'}</ThemedText>
-          {answer.charged ? (
-            <View style={{ gap: Spacing.one }}>
-              <ThemedText type="note" color="sub">
-                払った金額（分かれば。入れると、その金額で計算します）
-              </ThemedText>
-              <TextInput
-                value={yen}
-                onChangeText={(t) => {
-                  setYen(t);
-                  const n = parseInt(t.replace(/[^\d]/g, ''), 10);
-                  onAnswer({ charged: true, yen: Number.isFinite(n) ? n : null });
-                }}
-                inputMode="numeric"
-                keyboardType="number-pad"
-                placeholder="例：800"
-                placeholderTextColor={Colors.sub}
-                aria-label="払った金額（円）"
-                style={styles.input}
-              />
-            </View>
-          ) : null}
-          <Button label="答えを変える" variant="secondary" onPress={() => onAnswer(null)} />
-        </>
-      )}
-      <InfoBox>払った金額を入れなかった充電は、止めていた時間から量を推定し、目安の単価で計算します。</InfoBox>
     </View>
   );
 }
@@ -402,6 +338,7 @@ const styles = themed(() =>
       borderRadius: Radius.sm,
     },
     tripHead: {
+      flexWrap: 'wrap',
       flexDirection: 'row',
       alignItems: 'center',
       gap: Spacing.two,
@@ -414,6 +351,9 @@ const styles = themed(() =>
       alignItems: 'center',
       gap: Spacing.two,
     },
+    lrtQuestion: {
+      gap: Spacing.two,
+    },
     askRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -421,6 +361,9 @@ const styles = themed(() =>
     },
     askButtons: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'flex-end',
+      maxWidth: '100%',
       gap: Spacing.two,
       marginLeft: 'auto',
     },
@@ -440,23 +383,6 @@ const styles = themed(() =>
       lineHeight: 28,
       fontWeight: 800,
       color: Colors.navy,
-    },
-    row2: {
-      flexDirection: 'row',
-      gap: Spacing.two,
-    },
-    charge: {
-      gap: Spacing.two,
-    },
-    input: {
-      minHeight: Math.max(MinTouch, 48),
-      borderWidth: 1,
-      borderColor: Colors.line,
-      borderRadius: Radius.sm,
-      paddingHorizontal: Spacing.three,
-      fontSize: 16,
-      color: Colors.ink,
-      backgroundColor: Colors.panel,
     },
   }),
 );

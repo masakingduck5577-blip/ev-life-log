@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Colors, MinTouch, Spacing } from '@/constants/theme';
 import { CO2, CO2_CHECKED_ON, CO2_SOURCES } from '@/data/co2';
 import { CHARGER_INDEX } from '@/data/chargers';
-import { MODEL, SIM, type ModelSource } from '@/data/simulator';
+import { HV_REFERENCES, MODEL, SIM, type ModelSource } from '@/data/simulator';
 import { formatIsoDate } from '@/lib/format';
 import { useRecording } from '@/recording/recording-context';
 import { homePriceOf } from '@/recording/use-analysis';
@@ -63,7 +63,7 @@ export default function DataSourcesScreen() {
       <Item
         title="CO2の計算"
         checked={CO2_CHECKED_ON}
-        note={`ガソリン ${CO2.gasolineKgPerL}kg/L、電気 ${CO2.electricityKgPerKWh}kg/kWh（全国平均）で計算した概算です。比べるガソリン車の燃費は、費用の計算と同じです。`}
+        note={`ガソリン ${CO2.gasolineKgPerL}kg/L、電気 ${CO2.electricityKgPerKWh}kg/kWh（全国平均）で計算した概算です。比較に使う燃費は、費用の計算と同じです。`}
         sources={[
           { label: 'ガソリンの係数（環境省 算定方法・排出係数一覧）', url: CO2_SOURCES.gasoline },
           { label: '電気の係数（環境省 電気事業者別排出係数 R6年度実績）', url: CO2_SOURCES.electricity },
@@ -76,6 +76,15 @@ export default function DataSourcesScreen() {
         checked={effChecked}
         note="WLTCモードの交流電力量消費率（Wh/km）と一充電走行距離（km）。市街地・郊外・高速道路の個別の値ではありません。"
         sources={byKind('maker')}
+      />
+      <Item
+        title="ハイブリッド車の目安燃費"
+        note="燃費が不明な場合に限り、比較するEVの大きさや用途を参考に選んだ車種の燃費を使います。85%の補正はガソリン車と共通の仮定です。"
+        sources={Object.values(HV_REFERENCES).map((car) => ({ label: `${car.name}　${car.kmPerL}km/L`, url: car.url }))}
+      />
+      <Item
+        title="INSIGHTの急速充電"
+        sources={[{ label: '最大80kW（Honda公式）', url: 'https://www.honda.co.jp/customer/auto/insight/faq/qa072/' }]}
       />
       <Item
         title="電力会社の料金（自宅の電気）"

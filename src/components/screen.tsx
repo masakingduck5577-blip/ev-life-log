@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { router } from 'expo-router';
 
-import { BottomTabInset, Colors, MaxContentWidth, MinTouch, Radius, Spacing } from '@/constants/theme';
+import { BottomTabInset, Colors, MaxContentWidth, MinTouch, PreviewToolbarInset, Radius, Spacing } from '@/constants/theme';
 
 import { Icon } from './icon';
 
@@ -17,6 +17,8 @@ type ScreenProps = {
   onTitlePress?: () => void;
   /** 見出しの右に置くもの（記録タブの「記録中」など） */
   headerRight?: ReactNode;
+  /** 初期設定では「戻る」とタイトルの右に車を表示する。 */
+  headerArt?: ReactNode;
   /** 左上に「戻る」を出す */
   back?: boolean;
   /** 左上の「戻る」の文字と、押したときの動き（記録タブの「入力画面に戻る」など） */
@@ -32,48 +34,69 @@ type ScreenProps = {
 };
 
 /** 画面の共通の枠：見出し・説明・中身（縦にスクロール） */
-export function Screen({ title, lead, onTitlePress, back, backLabel, onBack, footer, tabs, headerRight, scrollRef, children }: ScreenProps) {
+export function Screen({ title, lead, onTitlePress, back, backLabel, onBack, footer, tabs, headerRight, headerArt, scrollRef, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
-  const heading = <ThemedText type="title">{title}</ThemedText>;
+  const bottom = Math.max(PreviewToolbarInset, insets.bottom + Spacing.three);
+  const heading = (
+    <ThemedText type="title" color={headerArt ? 'navy' : 'ink'} style={headerArt ? styles.artTitle : undefined}>
+      {title}
+    </ThemedText>
+  );
+  const backButton = back || onBack ? (
+    <Pressable
+      role="button"
+      aria-label={backLabel ?? '戻る'}
+      onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
+      style={({ pressed }) => [styles.back, headerArt ? styles.artBack : null, pressed && { opacity: 0.7 }]}>
+      <Icon sf="chevron.left" md="chevron_left" size={22} color={Colors.ev} />
+      <ThemedText color="ev" style={{ fontWeight: 700 }}>{backLabel ?? '戻る'}</ThemedText>
+    </Pressable>
+  ) : null;
   return (
-    <View style={[styles.safe, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <View
+      style={[styles.safe, headerArt ? styles.white : null, {
+        paddingTop: insets.top,
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+        paddingBottom: !tabs && !footer ? PreviewToolbarInset : 0,
+      }]}>
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[
           styles.scroll,
+          headerArt ? styles.artScroll : null,
           tabs && Platform.OS !== 'web' ? { paddingBottom: Spacing.five + BottomTabInset + insets.bottom } : null,
+          !tabs && !footer ? { paddingBottom: Math.max(Spacing.five, insets.bottom) } : null,
         ]}>
-        <View style={styles.inner}>
-          {back || onBack ? (
-            <Pressable
-              role="button"
-              aria-label={backLabel ?? '戻る'}
-              onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
-              style={({ pressed }) => [styles.back, pressed && { opacity: 0.7 }]}>
-              <Icon sf="chevron.left" md="chevron_left" size={22} color={Colors.ev} />
-              <ThemedText color="ev" style={{ fontWeight: 700 }}>
-                {backLabel ?? '戻る'}
-              </ThemedText>
-            </Pressable>
-          ) : null}
-          <View style={styles.header}>
-            <View style={styles.titleRow}>
-              {onTitlePress ? (
-                <Pressable onPress={onTitlePress} accessible={false} style={{ flexShrink: 1 }}>
-                  {heading}
-                </Pressable>
-              ) : (
-                <View style={{ flexShrink: 1 }}>{heading}</View>
-              )}
-              {headerRight}
+        <View style={[styles.inner, headerArt ? styles.artInner : null]}>
+          {headerArt ? (
+            <View style={styles.artRow}>
+              <View style={styles.artText}>{backButton}{heading}</View>
+              {headerArt}
             </View>
-            {lead ? <ThemedText color="sub">{lead}</ThemedText> : null}
-          </View>
+          ) : (
+            <>
+              {backButton}
+              <View style={styles.header}>
+                <View style={styles.titleRow}>
+                  {onTitlePress ? (
+                    <Pressable onPress={onTitlePress} accessible={false} style={{ flexShrink: 1 }}>
+                      {heading}
+                    </Pressable>
+                  ) : (
+                    <View style={{ flexShrink: 1 }}>{heading}</View>
+                  )}
+                  {headerRight}
+                </View>
+                {lead ? <ThemedText color="sub">{lead}</ThemedText> : null}
+              </View>
+            </>
+          )}
           {children}
         </View>
       </ScrollView>
       {footer ? (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + Spacing.three }]}>
+        <View style={[styles.footer, headerArt ? styles.artFooter : null, { paddingBottom: bottom }]}>
           <View style={styles.footerInner}>{footer}</View>
         </View>
       ) : null}
@@ -115,6 +138,14 @@ export function Section({ title, icon, description, pending, children }: Section
 }
 
 const styles = StyleSheet.create({
+  white: { backgroundColor: Colors.panel },
+  artScroll: { paddingTop: Spacing.one, paddingBottom: Spacing.two },
+  artInner: { gap: 12 },
+  artRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
+  artText: { alignSelf: 'flex-start', maxWidth: '66%', gap: Spacing.one },
+  artTitle: { fontSize: 32, lineHeight: 42, fontWeight: 800 },
+  artBack: { marginTop: 0 },
+  artFooter: { paddingTop: Spacing.two, borderTopWidth: 0 },
   safe: {
     flex: 1,
     backgroundColor: Colors.bg,
@@ -148,6 +179,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: Spacing.two,
   },
   section: {
