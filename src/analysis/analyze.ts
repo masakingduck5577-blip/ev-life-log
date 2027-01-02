@@ -13,13 +13,9 @@ import { distanceM, nearBox, type LatLng } from './geo';
 import { applyRouteMemory } from './route-memory';
 import { detectStops, detectTrips, addStopCandidates, estimateHomeCandidates, type HomeCandidate, type Stop, type Trip } from './trips';
 
-/** 充電スポットに止まった：スポットから150m以内に15分以上 */
-const CHARGER_STOP_M = 150;
-const CHARGER_STOP_MIN = 15;
 /** 通った道と行き先の近くの充電スポット */
 const NEAR_ROUTE_M = 500;
 
-export type ChargeAnswer = { charged: boolean; yen?: number | null };
 export type Answers = {
   /** 家の推定を本人が確かめたか（true：はい／false：ちがう） */
   homeConfirmed?: boolean | null;
@@ -27,11 +23,8 @@ export type Answers = {
   homeAt?: LatLng | null;
   /** 移動の答え（電車・バスかも → 車だった など） */
   trips?: Record<string, 'car' | 'transit'>;
-  /** 充電スポットで「ここで充電しましたか？」の答え */
-  charges?: Record<string, ChargeAnswer>;
 };
 
-export type ChargerStop = { stop: Stop; charger: Charger; distanceM: number };
 export type SpotNearRoute = { charger: Charger; passes: number; nearestM: number };
 
 export type DayInfo = {
@@ -54,7 +47,6 @@ export type Analysis = {
   carKm: number;
   carTripCount: number;
   needsAnswer: Trip[];
-  chargerStops: ChargerStop[];
   spots: SpotNearRoute[];
   ev: EvResult;
   /** 計算した期間（季節を変えて計算し直すときに使う） */
@@ -100,8 +92,6 @@ export function analyzeBase(points: LocationPoint[], options: Omit<AnalyzeOption
   const stops = detectStops(points, trips, home, until);
   const carTrips = trips.filter((t) => t.kind === 'car');
 
-  const chargerStops = findChargerStops(stops);
-
   const dayInfos: DayInfo[] = Array.from({ length: days }, (_, i) => {
     const from = periodStart + i * DAY_MS;
     const to = from + DAY_MS;
@@ -129,7 +119,6 @@ export function analyzeBase(points: LocationPoint[], options: Omit<AnalyzeOption
     carKm: carTrips.reduce((s, t) => s + t.distanceKm, 0),
     carTripCount: carTrips.length,
     needsAnswer: trips.filter((t) => t.needsAnswer),
-    chargerStops,
     spots: spotsNearRoute(carTrips),
     period: { start: periodStart, days, until, countedDays },
   };
@@ -148,23 +137,6 @@ export function seasonCompare(a: Analysis, input: EvInput): { month: number; lab
     { month: rep.summer, label: `夏（${rep.summer}月）` },
     { month: rep.winter, label: `冬（${rep.winter}月）` },
   ].map((s) => ({ ...s, ev: calcEv({ ...input, forceMonth: s.month }, a.trips, a.stops, start, days, until, countedDays) }));
-}
-
-function findChargerStops(stops: Stop[]): ChargerStop[] {
-  const out: ChargerStop[] = [];
-  for (const s of stops) {
-    if (!s.byCar || s.atHome || s.durationMin < CHARGER_STOP_MIN) continue;
-    const box = nearBox(s.place, CHARGER_STOP_M);
-    let best: ChargerStop | null = null;
-    const near = chargersInBox(boxAround([s.place], CHARGER_STOP_M)!);
-    for (const c of near) {
-      if (!box(c)) continue;
-      const d = distanceM(s.place, c);
-      if (d <= CHARGER_STOP_M && (!best || d < best.distanceM)) best = { stop: s, charger: c, distanceM: d };
-    }
-    if (best) out.push(best);
-  }
-  return out;
 }
 
 /** 車で通った道と行き先から500m以内の充電スポット（通った回数の多い順） */

@@ -18,6 +18,7 @@ import {
 } from '@/components/result-summary';
 import { Screen, Section } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { formatChargeTime } from '@/lib/charge-gap';
 import { jstDayNumber } from '@/lib/format';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import { useAnalysis } from '@/recording/use-analysis';
@@ -50,6 +51,7 @@ export default function RecordScreen() {
       // 家で充電できない人には電池を出さない
       minSoc: battery && Number.isFinite(battery.minSoc) && a?.ev.verdict.level !== 'noHome' ? Math.round(battery.minSoc) : null,
       shortKm: a?.ev.verdict.level !== 'noHome' ? (battery?.shortKm ?? 0) : 0,
+      shortTime: battery?.shortKwh ? formatChargeTime(battery.shortKwh, result?.evInput.calc?.homeKw) : '',
       today: recording && jstDayNumber(d.dayStart) === jstDayNumber(now),
       needsCheck: dayNeedsCheck(d, answers),
     }));

@@ -10,7 +10,7 @@ import {
   type SimClock,
 } from '@/lib/clock';
 import type { AliveMark } from '@/analysis/alive';
-import type { Answers, ChargeAnswer } from '@/analysis/analyze';
+import type { Answers } from '@/analysis/analyze';
 import type { LatLng } from '@/analysis/geo';
 
 import { jstMidnight } from '@/lib/format';
@@ -64,7 +64,7 @@ export type RecordingSnapshot = {
   /** 「記録が動いていた」印（スマホの記録）。null はテストデータ（記録した日はすべて数える） */
   aliveMarks: AliveMark[] | null;
   settings: UserSettings;
-  /** 本人の答え（家の確認・電車かバスか・充電したか）。データの組ごと */
+  /** 本人の答え（家の確認・電車かバスか）。データの組ごと */
   answers: Answers;
   error: string | null;
   /** スマホの本番用のアプリでも「テスト操作」の欄を出すか（開発用の設定で切りかえる） */
@@ -485,8 +485,6 @@ class RecordingEngine {
     await this.tearDown();
     await this.store.setSetting(KEYS.scenario, id);
     this.set({ scenarioId: id });
-    // シナリオに合わせて、家で充電できるか・どの車で記録するかを変える
-    await this.updateSettings({ homeEnv: scenario.homeEnv });
     const { carType } = this.snapshot;
     const nextCar: CarType = scenario.carType === 'ownEv' ? 'ownEv' : carType === 'ownEv' ? 'gas' : (carType ?? 'gas');
     if (nextCar !== carType) {
@@ -519,13 +517,6 @@ class RecordingEngine {
     if (value == null) delete trips[tripId];
     else trips[tripId] = value;
     await this.saveAnswers({ ...this.snapshot.answers, trips });
-  }
-
-  async answerCharge(stopId: string, value: ChargeAnswer | null) {
-    const charges = { ...this.snapshot.answers.charges };
-    if (value == null) delete charges[stopId];
-    else charges[stopId] = value;
-    await this.saveAnswers({ ...this.snapshot.answers, charges });
   }
 
   /** 家の場所の答え。at：家として固定する場所（候補から選んだ場所、または地図で選んだ場所） */

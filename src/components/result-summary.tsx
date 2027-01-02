@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { formatKm, formatTimes, TANK_L, type VerdictLevel } from '@/analysis/ev';
 import { Section } from '@/components/screen';
 import { Colors, Radius, Spacing, themed } from '@/constants/theme';
 import { co2Reduction } from '@/data/co2';
 import { EVS } from '@/data/simulator';
-import { formatNumber, formatShortDate, formatYen, jstMidnight, roundYen } from '@/lib/format';
+import { formatChargeGap, formatChargeTime } from '@/lib/charge-gap';
+import { formatFuelEconomy, formatNumber, formatShortDate, formatYen, jstMidnight } from '@/lib/format';
+import { fuelComparison } from '@/lib/memo-data';
 import { getProgress, useNow, useRecording, useRecordingActions } from '@/recording/recording-context';
 import { usingTrial } from '@/recording/settings';
 import type { AnalysisResult } from '@/recording/use-analysis';
@@ -68,18 +70,16 @@ function EvHeader({ result, own }: { result: AnalysisResult; own?: boolean }) {
 }
 
 /**
- * 結果のカード（EVだったら。ガソリン車・代車の人。見本 v5）：
+ * 結果のカード（EVだったら。ガソリン車・ハイブリッド車の人）：
  * 車の選択 → 判定の1行 → 燃料代の差（数えた日数） → 今の車と EV を2段で比べる（棒・金額・給油や充電の回数）
  */
 export function EvResultCard({ result }: { result: AnalysisResult }) {
   const actions = useRecordingActions();
   const ev = result.analysis.ev;
-  // 差は、画面に出す2つの金額（10円単位）から出す（見かけの10円のずれを出さない）
-  const diff = roundYen(ev.cost.gas) - roundYen(ev.cost.ev);
+  const { diff, direction, annual, annualNote, hybrid, show, shortKm } = fuelComparison(ev);
   const max = Math.max(ev.cost.gas, ev.cost.ev, 1);
   const gasEvery = everyDays(ev.days, ev.cost.gasLiters / TANK_L);
-  const noHome = ev.verdict.level === 'noHome';
-  const short = ev.normal.shortKm;
+  const gapTime = show && shortKm > 0 ? formatChargeTime(ev.normal.shortKwh, result.evInput.calc?.homeKw) : '';
 
   return (
     <View style={styles.card}>
@@ -90,31 +90,42 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
         valueSuffix="だったら"
         onChange={(evKey) => void actions.updateSettings({ evKey })}
       />
-      <Verdict level={ev.verdict.level} text={ev.verdict.text} />
+      {hybrid ? (
+        <ThemedText type="note" color="sub">
+          {ev.gasFeSource === 'default'
+            ? `今のHVの燃費は、${ev.gasName}を参考に${formatFuelEconomy(ev.gasKmPerL)}で試算しています。`
+            : `今のHVの燃費は、入力した${ev.gasFeSource === 'real' ? '実燃費' : 'カタログ値を補正した値'}（${formatFuelEconomy(ev.gasKmPerL)}）を使っています。`}
+        </ThemedText>
+      ) : null}
+      <Verdict level={ev.verdict.level} text={ev.verdict.text} gapTime={gapTime} />
 
       {/* 家で充電できない人には、燃料代と電池のグラフを出さない */}
-      {noHome ? null : (
+      {show ? (
         <>
-          <View style={styles.diff} accessible accessibilityLabel={`燃料代の差（${ev.days}日間）${formatYen(Math.abs(diff))}${diff >= 0 ? '安い' : '高い'}`}>
+          <View style={styles.diff}>
             <ThemedText type="note" color="sub">
               燃料代の差（{ev.days}日間）
             </ThemedText>
             <View style={styles.diffRow}>
               <ThemedText style={styles.diffNum}>{formatNumber(Math.abs(diff))}</ThemedText>
               <ThemedText type="bold" style={{ color: Colors.navy }}>
-                円 {diff >= 0 ? '安い' : '高い'}
+                円 {direction}
               </ThemedText>
             </View>
-            {short > 0 ? (
-              <ThemedText type="note" color="sub" style={{ textAlign: 'center' }}>
-                足りなかった約{formatKm(short)}km分は、燃料代の比べに含めていません
-              </ThemedText>
+            {ev.days > 0 ? (
+              <View style={styles.annual}>
+                <ThemedText type="bold" style={{ textAlign: 'center', color: Colors.navy }}>{annual}</ThemedText>
+                <ThemedText type="note" color="sub" style={{ textAlign: 'center' }}>
+                  {annualNote}
+                  {shortKm > 0 ? `不足した約${formatKm(shortKm)}km分は両方の費用から除いています。` : ''}
+                </ThemedText>
+              </View>
             ) : null}
           </View>
 
           <View style={styles.compare}>
             <CompareRow
-              title="今の車"
+              title={hybrid ? '今のHV' : '今の車'}
               sub="ガソリン"
               yen={ev.cost.gas}
               share={ev.cost.gas / max}
@@ -139,13 +150,13 @@ export function EvResultCard({ result }: { result: AnalysisResult }) {
           </View>
           <CalcLinks />
         </>
-      )}
+      ) : null}
     </View>
   );
 }
 
 /** 判定の1行。足りる＝薄い緑、ぎりぎり＝薄い黄、足りない＝薄い赤（印と文でも伝える） */
-function Verdict({ level, text }: { level: VerdictLevel; text: string }) {
+function Verdict({ level, text, gapTime }: { level: VerdictLevel; text: string; gapTime: string }) {
   const tone =
     level === 'ok'
       ? { bg: Colors.okTint, fg: Colors.ok }
@@ -159,9 +170,16 @@ function Verdict({ level, text }: { level: VerdictLevel; text: string }) {
   return (
     <View style={[styles.verdictBox, { backgroundColor: tone.bg }]}>
       <Icon sf={icon.sf} md={icon.md} size={22} color={tone.fg} />
-      <ThemedText type="bold" style={[styles.verdictText, { color: tone.fg }]}>
-        {text}
-      </ThemedText>
+      <View style={{ flexShrink: 1, gap: Spacing.one }}>
+        <ThemedText type="bold" style={[styles.verdictText, { color: tone.fg }]}>
+          {text}
+        </ThemedText>
+        {gapTime ? (
+          <ThemedText type="note" style={[styles.verdictText, { color: tone.fg }]}>
+            不足分は自宅の普通充電で合計{gapTime}
+          </ThemedText>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -170,7 +188,7 @@ function Verdict({ level, text }: { level: VerdictLevel; text: string }) {
 function CalcLinks() {
   return (
     <View style={styles.calcLinks}>
-      <LinkRow title="ガソリン代・電気料金を変更する" onPress={() => router.push('/prices')} />
+      <LinkRow title="ガソリン代・電気料金" onPress={() => router.push('/prices')} />
     </View>
   );
 }
@@ -215,27 +233,34 @@ function CompareRow({
   barColor: string;
   notes: { icon: IconName; label: string; value: string }[];
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 440;
+  // 狭い画面では棒を別の段に置き、金額と目盛り両方の幅を確保する。
+  const bar = (
+    <View style={[styles.barTrack, !compact && { flex: 1 }]}>
+      <View style={[styles.bar, { width: `${Math.max(2, Math.min(100, share * 100))}%`, backgroundColor: barColor }]} />
+    </View>
+  );
   return (
     <View style={{ gap: Spacing.one }} accessible accessibilityLabel={`${title}（${sub}）${formatYen(yen)}。${notes.map((n) => `${n.label} ${n.value}`).join('、')}`}>
       <View style={styles.compareHead}>
-        <View style={styles.compareName}>
+        <View style={compact ? styles.compactName : styles.compareName}>
           <ThemedText type="bold">{title}</ThemedText>
           <ThemedText type="note" color="sub">
             {sub}
           </ThemedText>
         </View>
-        <View style={styles.barTrack}>
-          <View style={[styles.bar, { width: `${Math.max(2, Math.min(100, share * 100))}%`, backgroundColor: barColor }]} />
-        </View>
+        {!compact ? bar : null}
         <ThemedText type="bold" style={styles.compareYen}>
           {formatYen(yen)}
         </ThemedText>
       </View>
-      <View style={styles.notes}>
+      {compact ? bar : null}
+      <View style={[styles.notes, !compact && styles.indentedNotes]}>
         {notes.map((n) => (
           <View key={n.label} style={styles.note}>
             <Icon sf={n.icon.sf} md={n.icon.md} size={16} color={Colors.navy} />
-            <ThemedText type="note" color="sub">
+            <ThemedText type="note" color="sub" style={{ flexShrink: 1 }}>
               {n.label}
             </ThemedText>
             <ThemedText type="note" style={{ fontWeight: 700, color: Colors.ink, flexShrink: 1 }}>
@@ -251,6 +276,7 @@ function CompareRow({
 /** 1. あなたの充電代（EVに乗っている人） */
 export function OwnCostSection({ result }: { result: AnalysisResult }) {
   const { own } = result;
+  const { shortKm } = result.analysis.ev.normal;
   return (
     <Section title="あなたの充電代" icon={{ sf: 'yensign.circle', md: 'currency_yen' }}>
       <EvHeader result={result} own />
@@ -258,6 +284,9 @@ export function OwnCostSection({ result }: { result: AnalysisResult }) {
         <ResultRow label="充電代" value={formatYen(own.totalYen)} icon={{ sf: 'bolt', md: 'bolt' }} />
         <ResultRow label="1kmあたり" value={`${own.perKmYen.toFixed(1)}円`} icon={{ sf: 'road.lanes', md: 'route' }} />
       </View>
+      {shortKm > 0 ? (
+        <ThemedText type="note" color="sub">不足した約{formatKm(shortKm)}km分は充電代から除いています。</ThemedText>
+      ) : null}
       <LinkRow title="あなたの充電代をくわしく" onPress={() => router.push('/result/charge-cost')} />
       <CalcLinks />
     </Section>
@@ -296,16 +325,16 @@ export function BatterySection({ result }: { result: AnalysisResult }) {
           <ResultRow label="外での充電が必要だった日" value={`${normal.shortDays}日`} sub={`あと約${formatKm(normal.shortKm)}km分`} />
         ) : null}
       </View>
-      {/* 0%になった日：赤い印と「足りません（あと約○km分）」（色だけにしない） */}
+      {/* 不足した日の距離と、設定した出力での普通充電時間 */}
       {normal.days.filter((d) => d.shortKm > 0).map((d) => (
         <View key={d.dayStart} style={styles.emptyRow}>
           <EmptyMark />
-          <ThemedText type="note" style={{ flex: 1 }}>
-            {formatShortDate(d.dayStart)}
-          </ThemedText>
-          <ThemedText type="note" style={{ color: Colors.empty, fontWeight: 700 }}>
-            足りません（あと約{formatKm(d.shortKm)}km分）
-          </ThemedText>
+          <View style={{ flex: 1 }}>
+            <ThemedText type="bold" style={{ color: Colors.empty }}>
+              {formatShortDate(d.dayStart)}　自宅充電だけでは足りませんでした
+            </ThemedText>
+            <ThemedText type="note">{formatChargeGap(d, result.evInput.calc?.homeKw)}</ThemedText>
+          </View>
         </View>
       ))}
     </Section>
@@ -379,7 +408,7 @@ const styles = themed(() =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: Spacing.two,
-      minHeight: 32,
+      paddingVertical: Spacing.two,
     },
     emptyMark: {
       backgroundColor: Colors.empty,
@@ -404,8 +433,14 @@ const styles = themed(() =>
     diff: {
       alignItems: 'center',
     },
+    annual: {
+      marginTop: Spacing.two,
+      gap: Spacing.one,
+    },
     diffRow: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
       alignItems: 'baseline',
       gap: Spacing.one,
     },
@@ -435,8 +470,14 @@ const styles = themed(() =>
     compareName: {
       width: 72,
     },
-    barTrack: {
+    compactName: {
       flex: 1,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'baseline',
+      columnGap: Spacing.one,
+    },
+    barTrack: {
       height: 10,
       borderRadius: 5,
       backgroundColor: '#E7EDF6',
@@ -455,8 +496,10 @@ const styles = themed(() =>
       flexWrap: 'wrap',
       columnGap: Spacing.three,
       rowGap: Spacing.one,
-      paddingLeft: 72 + Spacing.two,
       flexShrink: 1,
+    },
+    indentedNotes: {
+      paddingLeft: 72 + Spacing.two,
     },
     note: {
       flexDirection: 'row',
@@ -482,6 +525,7 @@ const styles = themed(() =>
     },
     evLine: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'baseline',
       justifyContent: 'space-between',
       gap: Spacing.two,

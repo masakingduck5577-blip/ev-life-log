@@ -9,7 +9,7 @@ import { AsksCard, CostCard, DailyChart, HomeChargeCard, NoteCard, UsedValuesCar
 import { RingCard } from '@/components/ring-card';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { Colors, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
+import { Colors, MinTouch, PreviewToolbarInset, Radius, Spacing, themed } from '@/constants/theme';
 import { A4, CAN_SHARE, captureA4, saveA4, shareA4 } from '@/lib/a4-image';
 import { buildMemoData, periodText, type MemoState } from '@/lib/memo-data';
 import { getProgress, useNow, useRecording } from '@/recording/recording-context';
@@ -225,7 +225,7 @@ const styles = themed(() =>
     modalFoot: {
       gap: Spacing.two,
       padding: Spacing.three,
-      paddingBottom: Spacing.five,
+      paddingBottom: Math.max(PreviewToolbarInset, Spacing.five),
       borderTopWidth: 1,
       borderColor: Colors.line,
       backgroundColor: Colors.panel,

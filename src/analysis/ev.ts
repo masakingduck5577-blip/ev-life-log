@@ -19,7 +19,7 @@
 
 import { DAY_MS } from '@/lib/clock';
 import { jstMidnight } from '@/lib/format';
-import { EVS, GASES, PARAMS, type EvSpec } from '@/data/simulator';
+import { EVS, fuelReference, PARAMS, type EvSpec } from '@/data/simulator';
 
 import {
   acFullKwh,
@@ -47,6 +47,7 @@ export const TANK_L = 30;
 export type HomeEnv = 'have' | 'install' | 'none';
 
 export type EvInput = {
+  gasType?: 'gas' | 'hv';
   evKey: string;
   homeEnv: HomeEnv;
   /** 燃費の入力（km/L）。null は「分からない」（比べるガソリン車のカタログ値 × 0.85） */
@@ -116,6 +117,7 @@ export type SimResult = {
 export type EvResult = {
   ev: EvSpec;
   evKey: string;
+  gasType: 'gas' | 'hv';
   gasName: string;
   /** 計算に使った燃費（km/L） */
   gasKmPerL: number;
@@ -262,7 +264,7 @@ function simulate(
       const hours = e.stop.durationMin / 60;
       d.homeParkMin += e.stop.durationMin;
       d.homeChargeableKwh += hours * HOME_CHARGE_KW;
-      if (homeCharge && e.stop.durationMin >= HOME_MIN_PARK_MIN && soc < FULL_SOC) {
+      if (homeCharge && HOME_CHARGE_KW > 0 && e.stop.durationMin >= HOME_MIN_PARK_MIN && soc < FULL_SOC) {
         const addKwh = Math.min(hours * HOME_CHARGE_KW, ((FULL_SOC - soc) / 100) * acFull);
         mark(e.stop.start);
         soc = Math.min(FULL_SOC, soc + (addKwh / acFull) * 100);
@@ -304,7 +306,7 @@ export function calcEv(
   countedDays = days,
 ): EvResult {
   const ev = EVS[input.evKey] ?? EVS['n-one-e'];
-  const gas = GASES[ev.rival] ?? Object.values(GASES)[0];
+  const gas = fuelReference(input.evKey, input.gasType);
   const p = input.calc ?? DEFAULT_CALC;
   const fe = applyGasFe(input.gasKmPerL, input.gasFeKind, gas.kmPerL, p.gasReal);
   const homeCharge = input.homeEnv !== 'none';
@@ -328,6 +330,7 @@ export function calcEv(
   return {
     ev,
     evKey: input.evKey,
+    gasType: input.gasType ?? 'gas',
     gasName: gas.name,
     gasKmPerL: fe.kmPerL,
     gasFeSource: fe.source,

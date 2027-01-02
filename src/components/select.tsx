@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, MaxContentWidth, MinTouch, Radius, Spacing, themed } from '@/constants/theme';
+import { Colors, MaxContentWidth, MinTouch, PreviewToolbarInset, Radius, Spacing, themed } from '@/constants/theme';
 
 import { Icon } from './icon';
 import { ThemedText } from './themed-text';
@@ -25,6 +25,7 @@ type Props<T extends string> = {
   placeholder?: string;
   /** 押す部分を大きく見せる（見出しの代わりに使うとき） */
   large?: boolean;
+  compact?: boolean;
   /** 選んでいるものの後ろに付ける言葉（例：「だったら」） */
   valueSuffix?: string;
 };
@@ -37,6 +38,7 @@ export function Select<T extends string>({
   onChange,
   placeholder = '選んでください',
   large,
+  compact,
   valueSuffix,
 }: Props<T>) {
   const [open, setOpen] = useState(false);
@@ -50,9 +52,9 @@ export function Select<T extends string>({
         aria-label={`${label}：${current?.label ?? placeholder}`}
         aria-haspopup="listbox"
         onPress={() => setOpen(true)}
-        style={({ pressed }) => [styles.trigger, large && styles.triggerLarge, pressed && styles.pressed]}>
+        style={({ pressed }) => [styles.trigger, large && styles.triggerLarge, compact && styles.triggerCompact, pressed && styles.pressed]}>
         {current?.image ? <Image source={{ uri: current.image }} style={large ? styles.thumbLarge : styles.thumb} resizeMode="contain" /> : null}
-        <ThemedText type={large ? 'heading' : 'default'} color={current ? 'ink' : 'sub'} style={styles.triggerText}>
+        <ThemedText type={large ? 'heading' : compact ? 'bold' : 'default'} color={current ? 'ink' : 'sub'} style={styles.triggerText}>
           {current ? `${current.label}${valueSuffix ?? ''}` : placeholder}
         </ThemedText>
         <Icon sf="chevron.down" md="expand_more" size={20} color={Colors.ev} />
@@ -60,7 +62,7 @@ export function Select<T extends string>({
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="閉じる">
-          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.three }]} onPress={() => {}}>
+          <Pressable style={[styles.sheet, { paddingBottom: Math.max(PreviewToolbarInset, insets.bottom + Spacing.three) }]} onPress={() => {}}>
             <View style={styles.sheetHead}>
               <ThemedText type="heading" style={{ flex: 1 }}>
                 {label}
@@ -121,6 +123,11 @@ const styles = themed(() =>
     },
     triggerLarge: {
       borderColor: Colors.ev,
+    },
+    triggerCompact: {
+      minHeight: MinTouch,
+      paddingVertical: 6,
+      borderColor: Colors.evLight,
     },
     triggerText: {
       flex: 1,

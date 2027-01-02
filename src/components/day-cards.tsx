@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 
 import { formatKm } from '@/analysis/ev';
@@ -16,6 +16,7 @@ export type DayCard = {
   minSoc: number | null;
   /** 0%になったあとに走った距離（0なら足りた日）。0%の日は赤い印と「足りません」 */
   shortKm: number;
+  shortTime?: string;
   today: boolean;
   needsCheck: boolean;
 };
@@ -23,8 +24,8 @@ export type DayCard = {
 /** 一度に見せる日数（これより多いと、枠の中をスクロールして見る） */
 const VISIBLE_ROWS = 7;
 const ROW_H = 60;
-const DATE_W = 112;
-const KM_W = 74;
+const REGULAR = { date: 104, km: 72, compact: false };
+const COMPACT = { date: 92, km: 68, compact: true };
 
 /**
  * 毎日の記録（見本 v5）：1枚のカードの中に1日1行。新しい日が上で、最初は今日が見える。
@@ -33,17 +34,19 @@ const KM_W = 74;
  * 7日より多い分は枠の中をスクロールして見る。押すとその日の「1日の記録」。
  */
 export function DayList({ days }: { days: DayCard[] }) {
+  const { width, fontScale } = useWindowDimensions();
+  const columns = width / fontScale < 372 ? COMPACT : REGULAR;
   const rows = [...days].reverse();
-  const list = rows.map((d, i) => <DayRow key={d.dayStart} day={d} last={i === rows.length - 1} />);
+  const list = rows.map((d, i) => <DayRow key={d.dayStart} day={d} columns={columns} last={i === rows.length - 1} />);
   return (
     <View>
       <View style={styles.head} aria-hidden>
-        <View style={{ width: DATE_W }} />
-        <ThemedText type="note" color="sub" style={{ width: KM_W }}>
+        <View style={{ width: columns.date }} />
+        <ThemedText type="note" color="sub" style={{ width: columns.km }}>
           距離
         </ThemedText>
         <ThemedText type="note" color="sub" style={{ flex: 1 }}>
-          最も減った電池
+          {columns.compact ? '最低残量' : '最も減った電池'}
         </ThemedText>
       </View>
       {rows.length <= VISIBLE_ROWS ? (
@@ -57,72 +60,73 @@ export function DayList({ days }: { days: DayCard[] }) {
   );
 }
 
-function DayRow({ day: d, last }: { day: DayCard; last: boolean }) {
+function DayRow({ day: d, columns, last }: { day: DayCard; columns: typeof REGULAR; last: boolean }) {
+  const short = d.minSoc != null && d.shortKm > 0;
   const km = d.km < 10 && d.km > 0 ? d.km.toFixed(1) : String(Math.round(d.km));
   return (
     <Pressable
       role="listitem"
-      aria-label={`${formatShortDate(d.dayStart)}${d.today ? '、今日' : ''}、${km}km${d.minSoc != null ? `、電池が最も減ったとき${d.minSoc}%` : ''}${d.shortKm > 0 ? `、足りません（あと約${formatKm(d.shortKm)}km分）` : ''}${d.needsCheck ? '、確認が必要' : ''}`}
+      aria-label={`${formatShortDate(d.dayStart)}${d.today ? '、今日' : ''}、${km}km${d.minSoc != null ? `、電池が最も減ったとき${d.minSoc}%` : ''}${d.shortKm > 0 ? `、足りません（あと約${formatKm(d.shortKm)}km分${d.shortTime ? `、自宅充電で${d.shortTime}` : ''}）` : ''}${d.needsCheck ? '、確認が必要' : ''}`}
       onPress={() => router.push({ pathname: '/day', params: { date: dateKey(d.dayStart) } })}
       style={({ pressed }) => [styles.row, !last && styles.rowLine, pressed && { opacity: 0.7 }]}>
-      <View style={{ width: DATE_W }}>
-        <ThemedText type="bold" numberOfLines={1}>
-          {formatShortDate(d.dayStart)}
-        </ThemedText>
-        {d.today || d.needsCheck ? (
-          <View style={styles.marks}>
-            {d.today ? (
-              <ThemedText type="note" style={styles.today}>
-                今日
-              </ThemedText>
-            ) : null}
-            {d.needsCheck ? (
-              <View style={styles.check}>
-                <View style={styles.checkMark}>
-                  <ThemedText style={styles.checkMarkText}>!</ThemedText>
-                </View>
-                <ThemedText type="note" style={styles.checkText}>
-                  確認
+      <View style={styles.summary}>
+        <View style={{ width: columns.date }}>
+          <ThemedText type={columns.compact ? 'note' : 'bold'} style={{ fontWeight: 700 }}>
+            {formatShortDate(d.dayStart)}
+          </ThemedText>
+          {d.today || d.needsCheck ? (
+            <View style={styles.marks}>
+              {d.today ? (
+                <ThemedText type="note" style={styles.today}>
+                  今日
                 </ThemedText>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-      <View style={[styles.km, { width: KM_W }]}>
-        <ThemedText style={styles.kmNum}>{km}</ThemedText>
-        <ThemedText type="note" color="sub">
-          km
-        </ThemedText>
-      </View>
-      <View style={styles.battery}>
-        {d.minSoc != null && d.shortKm > 0 ? (
-          // 0%になった日：赤い印と「足りません（あと約○km分）」（色だけにしない）
-          <View style={styles.empty}>
-            <View style={styles.emptyHead}>
-              <View style={styles.emptyMark}>
-                <ThemedText style={styles.emptyMarkText}>!</ThemedText>
-              </View>
-              <ThemedText type="note" style={styles.emptyText}>
-                0% 足りません
-              </ThemedText>
+              ) : null}
+              {d.needsCheck ? (
+                <View style={styles.check}>
+                  <View style={styles.checkMark}>
+                    <ThemedText style={styles.checkMarkText}>!</ThemedText>
+                  </View>
+                  <ThemedText type="note" style={styles.checkText}>
+                    確認
+                  </ThemedText>
+                </View>
+              ) : null}
             </View>
-            <ThemedText type="note" style={styles.emptyText}>
-              あと約{formatKm(d.shortKm)}km分
-            </ThemedText>
-          </View>
-        ) : d.minSoc != null ? (
-          <>
-            <BatteryIcon percent={d.minSoc} />
-            <ThemedText type="note" color="sub" style={{ color: Colors.ink }}>
-              {d.minSoc}%
-            </ThemedText>
-          </>
-        ) : (
-          <ThemedText color="sub">―</ThemedText>
-        )}
+          ) : null}
+        </View>
+        <View style={[styles.km, { width: columns.km }]}>
+          <ThemedText style={[styles.kmNum, columns.compact && { fontSize: 18 }]}>{km}</ThemedText>
+          <ThemedText type="note" color="sub">
+            km
+          </ThemedText>
+        </View>
+        <View style={styles.battery}>
+          {d.minSoc != null ? (
+            <>
+              {!columns.compact ? <BatteryIcon percent={d.minSoc} /> : null}
+              <ThemedText type="note" style={short && styles.emptyText}>
+                {d.minSoc}%
+              </ThemedText>
+            </>
+          ) : (
+            <ThemedText color="sub">―</ThemedText>
+          )}
+        </View>
+        <Icon sf="chevron.right" md="chevron_right" size={18} color={Colors.sub} />
       </View>
-      <Icon sf="chevron.right" md="chevron_right" size={18} color={Colors.sub} />
+      {/* 不足した距離と充電時間は、電池の細い列に詰めず行全体で見せる。 */}
+      {short ? (
+        <View style={styles.empty}>
+          <View style={styles.emptyHead}>
+            <View style={styles.emptyMark}>
+              <ThemedText style={styles.emptyMarkText}>!</ThemedText>
+            </View>
+            <ThemedText type="note" style={styles.emptyText}>足りません</ThemedText>
+          </View>
+          <ThemedText type="note" style={styles.emptyText}>あと約{formatKm(d.shortKm)}km分</ThemedText>
+          {d.shortTime ? <ThemedText type="note" style={styles.emptyText}>自宅で{d.shortTime}</ThemedText> : null}
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -159,7 +163,10 @@ export function BigNumber({ label, value, unit }: { label: string; value: string
 const styles = themed(() =>
   StyleSheet.create({
     empty: {
-      gap: 0,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      columnGap: Spacing.two,
     },
     emptyHead: {
       flexDirection: 'row',
@@ -194,10 +201,14 @@ const styles = themed(() =>
     },
     row: {
       minHeight: Math.max(MinTouch, ROW_H),
+      justifyContent: 'center',
+      gap: Spacing.one,
+      paddingVertical: Spacing.two,
+    },
+    summary: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 5,
-      paddingVertical: Spacing.two,
     },
     rowLine: {
       borderBottomWidth: 1,
@@ -209,12 +220,14 @@ const styles = themed(() =>
     },
     marks: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'center',
-      gap: Spacing.two,
+      gap: Spacing.one,
       marginTop: 2,
     },
     km: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'baseline',
       gap: 2,
     },
@@ -227,6 +240,7 @@ const styles = themed(() =>
     battery: {
       flex: 1,
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'center',
       gap: Spacing.one,
     },
